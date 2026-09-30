@@ -1,0 +1,52 @@
+spring:
+  application:
+    name: car-rental-platform
+
+  # --- PostgreSQL / JPA ---
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:carrental}
+    username: ${DB_USER:carrental}
+    password: ${DB_PASSWORD:carrental}
+  jpa:
+    hibernate:
+      ddl-auto: validate   # le schéma est piloté par Flyway, jamais par Hibernate
+    open-in-view: false     # anti-pattern à bannir en archi hexagonale : la transaction ne doit pas fuiter vers le web
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+  # Configuration de l'exécuteur asynchrone (utilisé par Modulith)
+  task:
+    execution:
+      pool:
+        core-size: 2
+        max-size: 10
+        queue-capacity: 100
+      thread-name-prefix: modulith-event-
+
+  # --- Kafka ---
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: car-rental-platform
+      auto-offset-reset: earliest
+
+  # --- Spring Modulith : externalisation des événements de domaine vers Kafka ---
+  modulith:
+    events:
+      externalization:
+        enabled: true
+
+server:
+  port: 8080
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,modulith
+
+logging:
+  level:
+    com.carrental.platform: DEBUG
+    org.springframework.modulith: INFO

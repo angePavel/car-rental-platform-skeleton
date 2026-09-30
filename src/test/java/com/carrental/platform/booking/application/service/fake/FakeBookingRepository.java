@@ -1,0 +1,76 @@
+package com.carrental.platform.booking.application.service.fake;
+
+import com.carrental.platform.booking.application.port.out.BookingRepositoryPort;
+import com.carrental.platform.booking.domain.model.Booking;
+
+import java.time.LocalDateTime;
+import java.util.*;
+
+public class FakeBookingRepository implements BookingRepositoryPort {
+
+    private final Map<UUID, Booking> storage = new HashMap<>();
+
+    @Override
+    public Booking save(Booking booking) {
+        UUID id = booking.id() != null ? booking.id() : UUID.randomUUID();
+        Booking saved = new Booking(
+                id, booking.vehicleId(), booking.renterId(),
+                booking.startDate(), booking.endDate(), booking.totalPrice(),
+                booking.status(), booking.clientRequestId()
+        );
+        storage.put(id, saved);
+        return saved;
+    }
+
+    @Override
+    public Optional<Booking> findById(UUID id) {
+        return Optional.ofNullable(storage.get(id));
+    }
+
+    @Override
+    public Optional<Booking> findByClientRequestId(UUID clientRequestId) {
+        return storage.values().stream()
+                .filter(b -> b.clientRequestId().equals(clientRequestId))
+                .findFirst();
+    }
+
+    @Override
+    public boolean existsByClientRequestId(UUID clientRequestId) {
+        return findByClientRequestId(clientRequestId).isPresent();
+    }
+
+    @Override
+    public List<Booking> findAll() {
+        return new ArrayList<>(storage.values());
+    }
+
+    @Override
+    public List<Booking> findByRenterId(UUID renterId) {
+        return storage.values().stream()
+                .filter(b -> b.renterId().equals(renterId))
+                .toList();
+    }
+
+    @Override
+    public List<Booking> findByVehicleId(UUID vehicleId) {
+        return storage.values().stream()
+                .filter(b -> b.vehicleId().equals(vehicleId))
+                .toList();
+    }
+
+    @Override
+    public boolean existsOverlappingBooking(UUID vehicleId, LocalDateTime startDate, LocalDateTime endDate) {
+        return storage.values().stream()
+                .filter(b -> b.vehicleId().equals(vehicleId))
+                .filter(b -> b.status().name().equals("PENDING") || b.status().name().equals("CONFIRMED"))
+                .anyMatch(b -> b.overlapsWith(startDate, endDate));
+    }
+
+    @Override
+    public boolean deleteById(UUID id) {
+        return storage.remove(id) != null;
+    }
+
+    public void clear() { storage.clear(); }
+    public void forceInsert(Booking booking) { storage.put(booking.id(), booking); }
+}
