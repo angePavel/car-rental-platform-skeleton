@@ -1,5 +1,7 @@
 package com.carrental.platform.vehicle.application.port.in;
 
+import com.carrental.platform.shared.domain.pagination.PageQuery;
+import com.carrental.platform.shared.domain.pagination.PageResult;
 import com.carrental.platform.vehicle.domain.model.Vehicle;
 
 import java.util.List;
@@ -16,7 +18,7 @@ public interface VehicleQueryUseCase {
 
     Optional<Vehicle> findById(UUID id);
 
-    List<Vehicle> findAll();
+    PageResult<Vehicle> findAll(PageQuery query);
 
     List<Vehicle> findByOwnerId(UUID ownerId);
 

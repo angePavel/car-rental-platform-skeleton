@@ -118,6 +118,23 @@ class BookingServiceCreateBookingTest {
             assertThat(second.id()).isEqualTo(first.id());
             assertThat(bookingRepository.findAll()).hasSize(1);
         }
+
+        @Test
+        @DisplayName("Doit rejeter un clientRequestId réutilisé pour d'autres dates")
+        void should_reject_reused_client_request_id_with_different_payload() {
+            CreateBookingCommand first = defaultCommand();
+            bookingService.createBooking(first);
+
+            CreateBookingCommand other = new CreateBookingCommand(
+                    first.vehicleId(), first.renterId(),
+                    first.startDate().plusDays(7), first.endDate().plusDays(7),
+                    first.clientRequestId()   // ← même clé, autre demande
+            );
+
+            assertThatThrownBy(() -> bookingService.createBooking(other))
+                    .isInstanceOf(IdempotencyKeyReusedException.class);
+            assertThat(bookingRepository.findAll()).hasSize(1);
+        }
     }
 
     @Nested

@@ -1,5 +1,7 @@
 package com.carrental.platform.vehicle.application.service;
 
+import com.carrental.platform.shared.domain.pagination.PageQuery;
+import com.carrental.platform.shared.domain.pagination.PageResult;
 import com.carrental.platform.vehicle.application.port.in.CreateVehicleCommand;
 import com.carrental.platform.vehicle.application.port.in.CreateVehicleUseCase;
 import com.carrental.platform.vehicle.application.port.in.VehicleQueryUseCase;
@@ -108,8 +110,8 @@ public class VehicleService implements CreateVehicleUseCase, VehicleQueryUseCase
 
     @Override
     @Transactional(readOnly = true)
-    public List<Vehicle> findAll() {
-        return vehicleRepository.findAll();
+    public PageResult<Vehicle> findAll(PageQuery query) {
+        return vehicleRepository.findAll(query);
     }
 
     @Override

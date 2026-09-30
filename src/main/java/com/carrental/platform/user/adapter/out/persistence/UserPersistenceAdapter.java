@@ -1,10 +1,17 @@
 package com.carrental.platform.user.adapter.out.persistence;
 
+import com.carrental.platform.shared.adapter.out.persistence.ConstraintViolations;
+import com.carrental.platform.shared.adapter.out.persistence.SpringDataPages;
+import com.carrental.platform.shared.domain.pagination.PageQuery;
+import com.carrental.platform.shared.domain.pagination.PageResult;
 import com.carrental.platform.user.application.port.out.UserRepositoryPort;
+import com.carrental.platform.user.domain.exception.EmailAlreadyUsedException;
+import com.carrental.platform.user.domain.exception.UsernameAlreadyUsedException;
 import com.carrental.platform.user.domain.model.User;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Component;
 
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -19,6 +26,9 @@ import java.util.UUID;
 @Component
 public class UserPersistenceAdapter implements UserRepositoryPort {
 
+    /** Tri stable, obligatoire pour une pagination fiable. */
+    private static final Sort SORT = Sort.by("username", "id");
+
     private final UserJpaRepository jpaRepository;
     private final UserPersistenceMapper mapper;
 
@@ -28,11 +38,29 @@ public class UserPersistenceAdapter implements UserRepositoryPort {
         this.mapper = mapper;
     }
 
+    /**
+     * ⚠️ saveAndFlush (et non save) : on force l'INSERT/UPDATE maintenant, pour que
+     * une violation de contrainte éclate ICI et soit traduite en exception métier,
+     * au lieu d'éclater plus tard au commit sous forme d'erreur technique (500).
+     */
     @Override
     public User save(User user) {
-        UserEntity entity = mapper.toEntity(user);
-        UserEntity savedEntity = jpaRepository.save(entity);
-        return mapper.toDomain(savedEntity);
+        try {
+            UserEntity savedEntity = jpaRepository.saveAndFlush(mapper.toEntity(user));
+            return mapper.toDomain(savedEntity);
+        } catch (DataIntegrityViolationException e) {
+            throw translate(e, user);
+        }
+    }
+
+    private RuntimeException translate(DataIntegrityViolationException e, User user) {
+        if (ConstraintViolations.isViolationOf(e, "users_email_key")) {
+            return new EmailAlreadyUsedException(user.email());
+        }
+        if (ConstraintViolations.isViolationOf(e, "users_username_key")) {
+            return new UsernameAlreadyUsedException(user.username());
+        }
+        return e;
     }
 
     @Override
@@ -59,11 +87,10 @@ public class UserPersistenceAdapter implements UserRepositoryPort {
     }
 
     @Override
-    public List<User> findAll() {
-        return jpaRepository.findAll()
-                .stream()
-                .map(mapper::toDomain)
-                .toList();
+    public PageResult<User> findAll(PageQuery query) {
+        return SpringDataPages.toPageResult(
+                jpaRepository.findAll(SpringDataPages.toPageable(query, SORT)),
+                mapper::toDomain);
     }
 
     @Override

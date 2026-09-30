@@ -1,7 +1,10 @@
 package com.carrental.platform.payment.application.service.fake;
 
+import com.carrental.platform.FakePages;
 import com.carrental.platform.payment.application.port.out.PaymentRepositoryPort;
 import com.carrental.platform.payment.domain.model.Payment;
+import com.carrental.platform.shared.domain.pagination.PageQuery;
+import com.carrental.platform.shared.domain.pagination.PageResult;
 
 import java.util.*;
 
@@ -40,6 +43,11 @@ public class FakePaymentRepository implements PaymentRepositoryPort {
     }
 
     @Override
+    public PageResult<Payment> findAll(PageQuery query) {
+        return FakePages.slice(findAll(), query);
+    }
+
+    /** Toutes les données, pour les assertions des tests (hors port). */
     public List<Payment> findAll() {
         return new ArrayList<>(storage.values());
     }

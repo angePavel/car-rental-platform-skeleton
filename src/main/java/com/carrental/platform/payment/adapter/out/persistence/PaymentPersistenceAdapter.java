@@ -2,14 +2,20 @@ package com.carrental.platform.payment.adapter.out.persistence;
 
 import com.carrental.platform.payment.application.port.out.PaymentRepositoryPort;
 import com.carrental.platform.payment.domain.model.Payment;
+import com.carrental.platform.shared.adapter.out.persistence.SpringDataPages;
+import com.carrental.platform.shared.domain.pagination.PageQuery;
+import com.carrental.platform.shared.domain.pagination.PageResult;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Component;
 
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 @Component
 public class PaymentPersistenceAdapter implements PaymentRepositoryPort {
+
+    /** Tri stable, obligatoire pour une pagination fiable. */
+    private static final Sort SORT = Sort.by("id");
 
     private final PaymentJpaRepository jpaRepository;
     private final PaymentPersistenceMapper mapper;
@@ -60,8 +66,10 @@ public class PaymentPersistenceAdapter implements PaymentRepositoryPort {
     }
 
     @Override
-    public List<Payment> findAll() {
-        return jpaRepository.findAll().stream().map(mapper::toDomain).toList();
+    public PageResult<Payment> findAll(PageQuery query) {
+        return SpringDataPages.toPageResult(
+                jpaRepository.findAll(SpringDataPages.toPageable(query, SORT)),
+                mapper::toDomain);
     }
 
     @Override

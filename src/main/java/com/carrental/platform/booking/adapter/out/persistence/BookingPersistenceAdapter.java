@@ -1,7 +1,15 @@
 package com.carrental.platform.booking.adapter.out.persistence;
 
 import com.carrental.platform.booking.application.port.out.BookingRepositoryPort;
+import com.carrental.platform.booking.domain.exception.DuplicateBookingRequestException;
+import com.carrental.platform.booking.domain.exception.VehicleNotAvailableException;
 import com.carrental.platform.booking.domain.model.Booking;
+import com.carrental.platform.shared.adapter.out.persistence.ConstraintViolations;
+import com.carrental.platform.shared.adapter.out.persistence.SpringDataPages;
+import com.carrental.platform.shared.domain.pagination.PageQuery;
+import com.carrental.platform.shared.domain.pagination.PageResult;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
@@ -15,6 +23,9 @@ import java.util.UUID;
 @Component
 public class BookingPersistenceAdapter implements BookingRepositoryPort {
 
+    /** Tri stable, obligatoire pour une pagination fiable. */
+    private static final Sort SORT = Sort.by(Sort.Direction.DESC, "startDate").and(Sort.by("id"));
+
     private final BookingJpaRepository jpaRepository;
     private final BookingPersistenceMapper mapper;
 
@@ -24,10 +35,33 @@ public class BookingPersistenceAdapter implements BookingRepositoryPort {
         this.mapper = mapper;
     }
 
+    /**
+     * ⚠️ saveAndFlush (et non save) : on force l'INSERT/UPDATE maintenant, pour que
+     * une violation de contrainte éclate ICI et soit traduite en exception métier,
+     * au lieu d'éclater plus tard au commit sous forme d'erreur technique (500).
+     */
     @Override
     public Booking save(Booking booking) {
-        BookingEntity saved = jpaRepository.save(toEntityForSave(booking));
-        return mapper.toDomain(saved);
+        try {
+            BookingEntity saved = jpaRepository.saveAndFlush(toEntityForSave(booking));
+            return mapper.toDomain(saved);
+        } catch (DataIntegrityViolationException e) {
+            throw translate(e, booking);
+        }
+    }
+
+    /**
+     * Deux requêtes concurrentes ont passé les vérifications du service :
+     * c'est la base qui a tranché, on renvoie la même erreur métier que le service.
+     */
+    private RuntimeException translate(DataIntegrityViolationException e, Booking booking) {
+        if (ConstraintViolations.isViolationOf(e, "no_overlapping_bookings")) {
+            return new VehicleNotAvailableException(booking.vehicleId(), booking.startDate(), booking.endDate());
+        }
+        if (ConstraintViolations.isViolationOf(e, "bookings_client_request_id_key")) {
+            return new DuplicateBookingRequestException(booking.clientRequestId());
+        }
+        return e;
     }
 
     /**
@@ -64,8 +98,10 @@ public class BookingPersistenceAdapter implements BookingRepositoryPort {
     }
 
     @Override
-    public List<Booking> findAll() {
-        return jpaRepository.findAll().stream().map(mapper::toDomain).toList();
+    public PageResult<Booking> findAll(PageQuery query) {
+        return SpringDataPages.toPageResult(
+                jpaRepository.findAll(SpringDataPages.toPageable(query, SORT)),
+                mapper::toDomain);
     }
 
     @Override

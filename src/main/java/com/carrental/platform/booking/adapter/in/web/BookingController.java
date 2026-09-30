@@ -1,7 +1,7 @@
 package com.carrental.platform.booking.adapter.in.web;
 
-import com.carrental.platform.booking.adapter.in.web.dto.CreateBookingRequest;
 import com.carrental.platform.booking.adapter.in.web.dto.BookingResponse;
+import com.carrental.platform.booking.adapter.in.web.dto.CreateBookingRequest;
 import com.carrental.platform.booking.application.port.in.BookingQueryUseCase;
 import com.carrental.platform.booking.application.port.in.CancelBookingUseCase;
 import com.carrental.platform.booking.application.port.in.ConfirmBookingUseCase;
@@ -9,8 +9,9 @@ import com.carrental.platform.booking.application.port.in.CreateBookingCommand;
 import com.carrental.platform.booking.application.port.in.CreateBookingUseCase;
 import com.carrental.platform.booking.domain.exception.BookingNotFoundException;
 import com.carrental.platform.booking.domain.model.Booking;
+import com.carrental.platform.shared.adapter.in.web.PageResponse;
+import com.carrental.platform.shared.domain.pagination.PageQuery;
 import jakarta.validation.Valid;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -45,7 +46,6 @@ public class BookingController {
      * POST /api/bookings
      */
     @PostMapping
-    @ResponseStatus(HttpStatus.CREATED)
     public ResponseEntity<BookingResponse> createBooking(@Valid @RequestBody CreateBookingRequest request) {
         CreateBookingCommand command = mapper.toCommand(request);
         Booking created = createBookingUseCase.createBooking(command);
@@ -54,7 +54,6 @@ public class BookingController {
         URI location = URI.create("/api/bookings/" + response.id());
         return ResponseEntity.created(location).body(response);
     }
-
 
     /**
      * PATCH /api/bookings/{id}/confirm
@@ -86,21 +85,28 @@ public class BookingController {
 
     /**
      * GET /api/bookings
+     * Paginé : ?page=0&size=20 (size max {@value PageQuery#MAX_SIZE}).
      */
     @GetMapping
-    public List<BookingResponse> getAllBookings(
-            @RequestParam(required = false) UUID renterId,
-            @RequestParam(required = false) UUID vehicleId) {
+    public PageResponse<BookingResponse> getAllBookings(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "" + PageQuery.DEFAULT_SIZE) int size) {
+        return PageResponse.from(bookingQueryUseCase.findAll(new PageQuery(page, size)), mapper::toResponse);
+    }
 
-        List<Booking> bookings;
-        if (renterId != null) {
-            bookings = bookingQueryUseCase.findByRenterId(renterId);
-        } else if (vehicleId != null) {
-            bookings = bookingQueryUseCase.findByVehicleId(vehicleId);
-        } else {
-            bookings = bookingQueryUseCase.findAll();
-        }
+    /**
+     * GET /api/bookings?renterId=xxx
+     */
+    @GetMapping(params = "renterId")
+    public List<BookingResponse> getBookingsByRenter(@RequestParam UUID renterId) {
+        return bookingQueryUseCase.findByRenterId(renterId).stream().map(mapper::toResponse).toList();
+    }
 
-        return bookings.stream().map(mapper::toResponse).toList();
+    /**
+     * GET /api/bookings?vehicleId=xxx
+     */
+    @GetMapping(params = "vehicleId")
+    public List<BookingResponse> getBookingsByVehicle(@RequestParam UUID vehicleId) {
+        return bookingQueryUseCase.findByVehicleId(vehicleId).stream().map(mapper::toResponse).toList();
     }
 }

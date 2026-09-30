@@ -1,5 +1,7 @@
 package com.carrental.platform.vehicle.adapter.in.web;
 
+import com.carrental.platform.shared.adapter.in.web.PageResponse;
+import com.carrental.platform.shared.domain.pagination.PageQuery;
 import com.carrental.platform.vehicle.adapter.in.web.dto.CreateVehicleRequest;
 import com.carrental.platform.vehicle.adapter.in.web.dto.VehicleResponse;
 import com.carrental.platform.vehicle.application.port.in.CreateVehicleCommand;
@@ -8,7 +10,6 @@ import com.carrental.platform.vehicle.application.port.in.VehicleQueryUseCase;
 import com.carrental.platform.vehicle.domain.exception.VehicleNotFoundException;
 import com.carrental.platform.vehicle.domain.model.Vehicle;
 import jakarta.validation.Valid;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -41,7 +42,6 @@ public class VehicleController {
      * Crée un nouveau véhicule.
      */
     @PostMapping
-    @ResponseStatus(HttpStatus.CREATED)
     public ResponseEntity<VehicleResponse> createVehicle(@Valid @RequestBody CreateVehicleRequest request) {
         CreateVehicleCommand command = mapper.toCommand(request);
         Vehicle created = createVehicleUseCase.createVehicle(command);
@@ -63,14 +63,13 @@ public class VehicleController {
 
     /**
      * GET /api/vehicles
-     * Liste tous les véhicules.
+     * Paginé : ?page=0&size=20 (size max {@value PageQuery#MAX_SIZE}).
      */
     @GetMapping
-    public List<VehicleResponse> getAllVehicles() {
-        return vehicleQueryUseCase.findAll()
-                .stream()
-                .map(mapper::toResponse)
-                .toList();
+    public PageResponse<VehicleResponse> getAllVehicles(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "" + PageQuery.DEFAULT_SIZE) int size) {
+        return PageResponse.from(vehicleQueryUseCase.findAll(new PageQuery(page, size)), mapper::toResponse);
     }
 
     /**

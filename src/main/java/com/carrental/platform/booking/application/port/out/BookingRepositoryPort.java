@@ -1,6 +1,8 @@
 package com.carrental.platform.booking.application.port.out;
 
 import com.carrental.platform.booking.domain.model.Booking;
+import com.carrental.platform.shared.domain.pagination.PageQuery;
+import com.carrental.platform.shared.domain.pagination.PageResult;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -21,7 +23,7 @@ public interface BookingRepositoryPort {
 
     boolean existsByClientRequestId(UUID clientRequestId);
 
-    List<Booking> findAll();
+    PageResult<Booking> findAll(PageQuery query);
 
     List<Booking> findByRenterId(UUID renterId);
 

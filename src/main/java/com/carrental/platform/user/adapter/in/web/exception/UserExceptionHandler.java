@@ -1,10 +1,10 @@
 package com.carrental.platform.user.adapter.in.web.exception;
 
-import org.springframework.core.Ordered;
-import org.springframework.core.annotation.Order;
 import com.carrental.platform.user.domain.exception.EmailAlreadyUsedException;
 import com.carrental.platform.user.domain.exception.UserNotFoundException;
 import com.carrental.platform.user.domain.exception.UsernameAlreadyUsedException;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.ExceptionHandler;

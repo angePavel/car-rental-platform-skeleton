@@ -15,7 +15,9 @@ public interface CreateBookingUseCase {
      * @throws com.carrental.platform.booking.domain.exception.VehicleNotAvailableException
      *         le véhicule n'est pas disponible ou est déjà réservé
      * @throws com.carrental.platform.booking.domain.exception.DuplicateBookingRequestException
-     *         requête déjà traitée (idempotence)
+     *         requête identique en cours de traitement au même moment (idempotence)
+     * @throws com.carrental.platform.booking.domain.exception.IdempotencyKeyReusedException
+     *         clientRequestId déjà utilisé pour une réservation différente
      */
     Booking createBooking(CreateBookingCommand command);
 }

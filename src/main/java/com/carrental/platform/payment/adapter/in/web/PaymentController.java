@@ -4,9 +4,10 @@ import com.carrental.platform.payment.adapter.in.web.dto.PaymentResponse;
 import com.carrental.platform.payment.application.port.in.PaymentQueryUseCase;
 import com.carrental.platform.payment.domain.exception.PaymentNotFoundException;
 import com.carrental.platform.payment.domain.model.Payment;
+import com.carrental.platform.shared.adapter.in.web.PageResponse;
+import com.carrental.platform.shared.domain.pagination.PageQuery;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.List;
 import java.util.UUID;
 
 /**
@@ -45,10 +46,9 @@ public class PaymentController {
     }
 
     @GetMapping
-    public List<PaymentResponse> getAllPayments() {
-        return paymentQueryUseCase.findAll()
-                .stream()
-                .map(mapper::toResponse)
-                .toList();
+    public PageResponse<PaymentResponse> getAllPayments(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "" + PageQuery.DEFAULT_SIZE) int size) {
+        return PageResponse.from(paymentQueryUseCase.findAll(new PageQuery(page, size)), mapper::toResponse);
     }
 }

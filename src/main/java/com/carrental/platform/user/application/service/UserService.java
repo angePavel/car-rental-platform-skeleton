@@ -1,5 +1,7 @@
 package com.carrental.platform.user.application.service;
 
+import com.carrental.platform.shared.domain.pagination.PageQuery;
+import com.carrental.platform.shared.domain.pagination.PageResult;
 import com.carrental.platform.user.application.port.in.CreateUserCommand;
 import com.carrental.platform.user.application.port.in.CreateUserUseCase;
 import com.carrental.platform.user.application.port.in.UserQueryUseCase;
@@ -12,7 +14,6 @@ import com.carrental.platform.user.domain.model.User;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -91,8 +92,8 @@ public class UserService implements CreateUserUseCase, UserQueryUseCase {
 
     @Override
     @Transactional(readOnly = true)
-    public List<User> findAll() {
-        return userRepository.findAll();
+    public PageResult<User> findAll(PageQuery query) {
+        return userRepository.findAll(query);
     }
 
     @Override

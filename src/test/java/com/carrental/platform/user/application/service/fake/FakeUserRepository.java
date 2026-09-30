@@ -1,5 +1,8 @@
 package com.carrental.platform.user.application.service.fake;
 
+import com.carrental.platform.FakePages;
+import com.carrental.platform.shared.domain.pagination.PageQuery;
+import com.carrental.platform.shared.domain.pagination.PageResult;
 import com.carrental.platform.user.application.port.out.UserRepositoryPort;
 import com.carrental.platform.user.domain.model.User;
 
@@ -63,6 +66,11 @@ public class FakeUserRepository implements UserRepositoryPort {
     }
 
     @Override
+    public PageResult<User> findAll(PageQuery query) {
+        return FakePages.slice(findAll(), query);
+    }
+
+    /** Toutes les données, pour les assertions des tests (hors port). */
     public List<User> findAll() {
         return new ArrayList<>(storage.values());
     }

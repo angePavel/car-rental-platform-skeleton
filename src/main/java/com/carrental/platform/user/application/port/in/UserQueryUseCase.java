@@ -1,8 +1,9 @@
 package com.carrental.platform.user.application.port.in;
 
+import com.carrental.platform.shared.domain.pagination.PageQuery;
+import com.carrental.platform.shared.domain.pagination.PageResult;
 import com.carrental.platform.user.domain.model.User;
 
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -27,7 +28,7 @@ public interface UserQueryUseCase {
     /**
      * Liste tous les utilisateurs (démo).
      */
-    List<User> findAll();
+    PageResult<User> findAll(PageQuery query);
 
     /**
      * Vérifie qu'un utilisateur est vérifié KYC.

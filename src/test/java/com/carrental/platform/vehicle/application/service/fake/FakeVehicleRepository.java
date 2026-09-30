@@ -1,5 +1,8 @@
 package com.carrental.platform.vehicle.application.service.fake;
 
+import com.carrental.platform.FakePages;
+import com.carrental.platform.shared.domain.pagination.PageQuery;
+import com.carrental.platform.shared.domain.pagination.PageResult;
 import com.carrental.platform.vehicle.application.port.out.VehicleRepositoryPort;
 import com.carrental.platform.vehicle.domain.model.Vehicle;
 
@@ -40,6 +43,11 @@ public class FakeVehicleRepository implements VehicleRepositoryPort {
     }
 
     @Override
+    public PageResult<Vehicle> findAll(PageQuery query) {
+        return FakePages.slice(findAll(), query);
+    }
+
+    /** Toutes les données, pour les assertions des tests (hors port). */
     public List<Vehicle> findAll() {
         return new ArrayList<>(storage.values());
     }

@@ -4,7 +4,7 @@ import com.carrental.platform.booking.application.port.in.CreateBookingCommand;
 import com.carrental.platform.booking.application.service.fake.*;
 import com.carrental.platform.booking.domain.event.BookingConfirmedEvent;
 import com.carrental.platform.booking.domain.exception.BookingNotFoundException;
-import com.carrental.platform.booking.domain.exception.InvalidBookingDatesException;
+import com.carrental.platform.booking.domain.exception.InvalidBookingStateException;
 import com.carrental.platform.booking.domain.model.Booking;
 import com.carrental.platform.booking.domain.model.BookingStatus;
 import org.junit.jupiter.api.BeforeEach;
@@ -91,6 +91,6 @@ class BookingServiceConfirmTest {
         var bookingId = created.id();
 
         assertThatThrownBy(() -> bookingService.confirmBooking(bookingId))
-                .isInstanceOf(InvalidBookingDatesException.class);
+                .isInstanceOf(InvalidBookingStateException.class);
     }
 }

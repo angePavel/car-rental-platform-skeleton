@@ -14,6 +14,8 @@ import com.carrental.platform.payment.domain.exception.PaymentFailedException;
 import com.carrental.platform.payment.domain.exception.PaymentNotFoundException;
 import com.carrental.platform.payment.domain.model.Payment;
 import com.carrental.platform.payment.domain.model.PaymentStatus;
+import com.carrental.platform.shared.domain.pagination.PageQuery;
+import com.carrental.platform.shared.domain.pagination.PageResult;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
@@ -21,7 +23,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -167,8 +168,8 @@ public class PaymentService implements ProcessPaymentUseCase, RefundPaymentUseCa
 
     @Override
     @Transactional(readOnly = true)
-    public List<Payment> findAll() {
-        return paymentRepository.findAll();
+    public PageResult<Payment> findAll(PageQuery query) {
+        return paymentRepository.findAll(query);
     }
 
     // ================================================================

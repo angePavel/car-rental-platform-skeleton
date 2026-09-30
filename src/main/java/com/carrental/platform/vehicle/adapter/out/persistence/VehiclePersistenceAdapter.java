@@ -1,7 +1,14 @@
 package com.carrental.platform.vehicle.adapter.out.persistence;
 
+import com.carrental.platform.shared.adapter.out.persistence.ConstraintViolations;
+import com.carrental.platform.shared.adapter.out.persistence.SpringDataPages;
+import com.carrental.platform.shared.domain.pagination.PageQuery;
+import com.carrental.platform.shared.domain.pagination.PageResult;
 import com.carrental.platform.vehicle.application.port.out.VehicleRepositoryPort;
+import com.carrental.platform.vehicle.domain.exception.LicensePlateAlreadyUsedException;
 import com.carrental.platform.vehicle.domain.model.Vehicle;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -16,6 +23,9 @@ import java.util.UUID;
 @Component
 public class VehiclePersistenceAdapter implements VehicleRepositoryPort {
 
+    /** Tri stable, obligatoire pour une pagination fiable. */
+    private static final Sort SORT = Sort.by("brand", "model", "id");
+
     private final VehicleJpaRepository jpaRepository;
     private final VehiclePersistenceMapper mapper;
 
@@ -25,11 +35,22 @@ public class VehiclePersistenceAdapter implements VehicleRepositoryPort {
         this.mapper = mapper;
     }
 
+    /**
+     * ⚠️ saveAndFlush (et non save) : on force l'INSERT/UPDATE maintenant, pour que
+     * une violation de contrainte éclate ICI et soit traduite en exception métier,
+     * au lieu d'éclater plus tard au commit sous forme d'erreur technique (500).
+     */
     @Override
     public Vehicle save(Vehicle vehicle) {
-        VehicleEntity entity = mapper.toEntity(vehicle);
-        VehicleEntity saved = jpaRepository.save(entity);
-        return mapper.toDomain(saved);
+        try {
+            VehicleEntity saved = jpaRepository.saveAndFlush(mapper.toEntity(vehicle));
+            return mapper.toDomain(saved);
+        } catch (DataIntegrityViolationException e) {
+            if (ConstraintViolations.isViolationOf(e, "vehicles_license_plate_key")) {
+                throw new LicensePlateAlreadyUsedException(vehicle.licensePlate());
+            }
+            throw e;
+        }
     }
 
     @Override
@@ -48,11 +69,10 @@ public class VehiclePersistenceAdapter implements VehicleRepositoryPort {
     }
 
     @Override
-    public List<Vehicle> findAll() {
-        return jpaRepository.findAll()
-                .stream()
-                .map(mapper::toDomain)
-                .toList();
+    public PageResult<Vehicle> findAll(PageQuery query) {
+        return SpringDataPages.toPageResult(
+                jpaRepository.findAll(SpringDataPages.toPageable(query, SORT)),
+                mapper::toDomain);
     }
 
     @Override

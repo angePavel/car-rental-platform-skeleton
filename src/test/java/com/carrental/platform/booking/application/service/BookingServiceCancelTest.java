@@ -4,7 +4,7 @@ import com.carrental.platform.booking.application.port.in.CreateBookingCommand;
 import com.carrental.platform.booking.application.service.fake.*;
 import com.carrental.platform.booking.domain.event.BookingCancelledEvent;
 import com.carrental.platform.booking.domain.exception.BookingNotFoundException;
-import com.carrental.platform.booking.domain.exception.InvalidBookingDatesException;
+import com.carrental.platform.booking.domain.exception.InvalidBookingStateException;
 import com.carrental.platform.booking.domain.model.Booking;
 import com.carrental.platform.booking.domain.model.BookingStatus;
 import org.junit.jupiter.api.BeforeEach;
@@ -76,4 +76,19 @@ class BookingServiceCancelTest {
                 .isInstanceOf(BookingNotFoundException.class);
     }
 
+    @Test
+    @DisplayName("Doit refuser d'annuler une réservation déjà annulée")
+    void should_reject_cancelling_cancelled_booking() {
+        Booking created = bookingService.createBooking(new CreateBookingCommand(
+                validVehicleId, validRenterId,
+                LocalDateTime.now().plusDays(1), LocalDateTime.now().plusDays(3),
+                UUID.randomUUID()
+        ));
+        bookingService.cancelBooking(created.id());
+
+        var bookingId = created.id();
+
+        assertThatThrownBy(() -> bookingService.cancelBooking(bookingId))
+                .isInstanceOf(InvalidBookingStateException.class);
+    }
 }

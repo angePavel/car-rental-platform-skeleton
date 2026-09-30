@@ -10,6 +10,8 @@ import com.carrental.platform.booking.domain.event.BookingCreatedEvent;
 import com.carrental.platform.booking.domain.exception.*;
 import com.carrental.platform.booking.domain.model.Booking;
 import com.carrental.platform.booking.domain.model.BookingStatus;
+import com.carrental.platform.shared.domain.pagination.PageQuery;
+import com.carrental.platform.shared.domain.pagination.PageResult;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -57,8 +59,12 @@ public class BookingService implements CreateBookingUseCase, CancelBookingUseCas
     public Booking createBooking(CreateBookingCommand command) {
 
         // 1. IDEMPOTENCE : si la requête a déjà été traitée, on renvoie la réservation existante
+        //    … à condition que ce soit bien LA MÊME demande (sinon le client réutilise la clé par erreur)
         Optional<Booking> existing = bookingRepository.findByClientRequestId(command.clientRequestId());
         if (existing.isPresent()) {
+            if (!isSameRequest(existing.get(), command)) {
+                throw new IdempotencyKeyReusedException(command.clientRequestId(), existing.get().id());
+            }
             return existing.get();
         }
 
@@ -136,8 +142,9 @@ public class BookingService implements CreateBookingUseCase, CancelBookingUseCas
                 .orElseThrow(() -> new BookingNotFoundException(bookingId));
 
         if (!booking.isConfirmable()) {
-            throw new InvalidBookingDatesException(
-                    "Cette réservation ne peut pas être confirmée (statut " + booking.status() + ")");
+            throw new InvalidBookingStateException(bookingId, booking.status(),
+                    "Cette réservation ne peut pas être confirmée (statut " + booking.status()
+                            + " ou date de début déjà passée)");
         }
 
         Booking confirmed = booking.withStatus(BookingStatus.CONFIRMED);
@@ -164,7 +171,7 @@ public class BookingService implements CreateBookingUseCase, CancelBookingUseCas
                 .orElseThrow(() -> new BookingNotFoundException(bookingId));
 
         if (!booking.isCancellable()) {
-            throw new InvalidBookingDatesException(
+            throw new InvalidBookingStateException(bookingId, booking.status(),
                     "Cette réservation ne peut pas être annulée (statut " + booking.status()
                             + " ou date de début déjà passée)");
         }
@@ -192,8 +199,8 @@ public class BookingService implements CreateBookingUseCase, CancelBookingUseCas
 
     @Override
     @Transactional(readOnly = true)
-    public List<Booking> findAll() {
-        return bookingRepository.findAll();
+    public PageResult<Booking> findAll(PageQuery query) {
+        return bookingRepository.findAll(query);
     }
 
     @Override
@@ -211,6 +218,13 @@ public class BookingService implements CreateBookingUseCase, CancelBookingUseCas
     // ================================================================
     // Helpers privés
     // ================================================================
+
+    private boolean isSameRequest(Booking existing, CreateBookingCommand command) {
+        return existing.vehicleId().equals(command.vehicleId())
+                && existing.renterId().equals(command.renterId())
+                && existing.startDate().equals(command.startDate())
+                && existing.endDate().equals(command.endDate());
+    }
 
     private void validateDates(CreateBookingCommand command) {
         if (command.startDate() == null || command.endDate() == null) {

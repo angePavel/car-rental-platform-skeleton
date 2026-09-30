@@ -1,7 +1,10 @@
 package com.carrental.platform.booking.application.service.fake;
 
+import com.carrental.platform.FakePages;
 import com.carrental.platform.booking.application.port.out.BookingRepositoryPort;
 import com.carrental.platform.booking.domain.model.Booking;
+import com.carrental.platform.shared.domain.pagination.PageQuery;
+import com.carrental.platform.shared.domain.pagination.PageResult;
 
 import java.time.LocalDateTime;
 import java.util.*;
@@ -40,6 +43,11 @@ public class FakeBookingRepository implements BookingRepositoryPort {
     }
 
     @Override
+    public PageResult<Booking> findAll(PageQuery query) {
+        return FakePages.slice(findAll(), query);
+    }
+
+    /** Toutes les données, pour les assertions des tests (hors port). */
     public List<Booking> findAll() {
         return new ArrayList<>(storage.values());
     }

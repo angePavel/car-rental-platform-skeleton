@@ -15,6 +15,17 @@ public class DuplicateBookingRequestException extends DomainException {
         this.existingBookingId = existingBookingId;
     }
 
+    /**
+     * Deux requêtes avec le même clientRequestId traitées EN MÊME TEMPS :
+     * la réservation de l'autre requête n'est pas encore visible.
+     * Le client peut rejouer sa requête : il recevra la réservation créée.
+     */
+    public DuplicateBookingRequestException(UUID clientRequestId) {
+        super("Une requête avec ce clientRequestId est déjà en cours de traitement. Réessayez.");
+        this.clientRequestId = clientRequestId;
+        this.existingBookingId = null;
+    }
+
     public UUID getClientRequestId() { return clientRequestId; }
     public UUID getExistingBookingId() { return existingBookingId; }
 }
