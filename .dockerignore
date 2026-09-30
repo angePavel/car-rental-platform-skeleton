@@ -1,0 +1,10 @@
+# Contexte de build Docker : uniquement ce dont le build a besoin
+target/
+.idea/
+.vscode/
+.git/
+*.iml
+.env
+Dockerfile
+docker-compose.yml
+README.md

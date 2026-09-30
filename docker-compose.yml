@@ -1,14 +1,16 @@
-version: '3.8'
+# Stack de développement : PostgreSQL + Kafka + application.
+#   docker compose up -d postgres kafka   → uniquement l'infra (appli lancée depuis l'IDE)
+#   docker compose up -d --build          → tout, appli comprise
 
 services:
   # --- Service PostgreSQL ---
   postgres:
-    image: postgres:15-alpine
+    image: postgres:15-alpine   # ⚠️ même version que les tests (AbstractIntegrationTest)
     container_name: carrental-postgres
     environment:
       POSTGRES_DB: carrental
       POSTGRES_USER: carrental
-      POSTGRES_PASSWORD: carrental
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-carrental}
     ports:
       - "5432:5432"
     volumes:
@@ -18,38 +20,40 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
-    networks:
-      - carrental-network
 
-  # --- Service Kafka ---
+  # --- Service Kafka (mode KRaft, sans ZooKeeper) ---
   kafka:
-    image: bitnami/kafka:3.6  # Version compatible avec Java 21
+    image: apache/kafka:3.9.1   # image officielle Apache
     container_name: carrental-kafka
     ports:
       - "9092:9092"
     environment:
-      KAFKA_CFG_NODE_ID: 0
-      KAFKA_CFG_PROCESS_ROLES: controller,broker
-      KAFKA_CFG_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
-      KAFKA_CFG_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
-      KAFKA_CFG_CONTROLLER_QUORUM_VOTERS: 0@kafka:9093
-      KAFKA_CFG_CONTROLLER_LISTENER_NAMES: CONTROLLER
-      KAFKA_CFG_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
-    volumes:
-      - kafka_data:/bitnami/kafka
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      # 2 listeners clients :
+      #   INTERNAL (kafka:29092)     → pour les conteneurs du réseau compose (l'appli)
+      #   EXTERNAL (localhost:9092)  → pour l'appli lancée depuis l'IDE, sur le poste
+      KAFKA_LISTENERS: INTERNAL://:29092,EXTERNAL://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:29092,EXTERNAL://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      # Un seul broker → facteur de réplication 1 pour les topics internes
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
     healthcheck:
-      test: ["CMD", "kafka-broker-api-versions.sh", "--bootstrap-server", "kafka:9092"]
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
       interval: 10s
-      timeout: 5s
-      retries: 5
-    networks:
-      - carrental-network
+      timeout: 10s
+      retries: 10
 
-  # --- Service de l'application Spring Boot ---
+  # --- Application Spring Boot ---
   app:
     build:
-      context: src
-      dockerfile: src/Dockerfile
+      context: .
+      dockerfile: Dockerfile
     container_name: carrental-app
     depends_on:
       postgres:
@@ -63,17 +67,8 @@ services:
       DB_PORT: 5432
       DB_NAME: carrental
       DB_USER: carrental
-      DB_PASSWORD: carrental
-      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
-    networks:
-      - carrental-network
+      DB_PASSWORD: ${DB_PASSWORD:-carrental}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
 
-# --- Volumes pour persister les données ---
 volumes:
   postgres_data:
-  kafka_data:
-
-# --- Réseau dédié pour les services ---
-networks:
-  carrental-network:
-    driver: bridge

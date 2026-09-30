@@ -5,29 +5,37 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.postgresql.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
 /**
  * Classe de base pour tous les tests d'intégration.
- * ⚠️ Le conteneur PostgreSQL est STATIC : il est démarré UNE seule fois
- * pour toute la suite de tests, puis réutilisé (gain de temps considérable).
+ *
+ * ⚠️ Pattern "singleton container" : le conteneur PostgreSQL est démarré
+ * UNE seule fois pour toute la suite (toutes les classes *IT), dans un bloc static,
+ * et arrêté automatiquement par Testcontainers (Ryuk) à la fin de la JVM.
+ *
+ * Pourquoi pas @Testcontainers + @Container ? L'extension JUnit arrête le conteneur
+ * à la fin de CHAQUE classe de test et en redémarre un autre (nouveau port) pour la
+ * suivante. Or Spring met en cache son contexte entre les classes : la 2e classe
+ * réutiliserait une datasource pointant vers un conteneur arrêté.
+ *
  * Chaque classe de test qui étend cette classe aura accès à :
  * - un vrai PostgreSQL avec le schéma migré par Flyway
- * - un contexte Spring complet
+ * - un contexte Spring complet (partagé entre les classes grâce au cache)
  * - tous les beans injectables
  */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)@Testcontainers
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureTestRestTemplate
 public abstract class AbstractIntegrationTest {
 
-    @Container
     static final PostgreSQLContainer POSTGRES =
-            new PostgreSQLContainer("postgres:16-alpine")
+            new PostgreSQLContainer("postgres:15-alpine")   // ⚠️ même version que docker-compose.yml
                     .withDatabaseName("carrental_test")
                     .withUsername("test")
-                    .withPassword("test")
-                    .withReuse(true);   // ← réutilise le conteneur entre les runs (dev local)
+                    .withPassword("test");
+
+    static {
+        POSTGRES.start();
+    }
 
     /**
      * Injecte dynamiquement les propriétés de connexion au conteneur

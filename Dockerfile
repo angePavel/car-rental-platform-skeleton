@@ -1,38 +1,38 @@
+# syntax=docker/dockerfile:1
+
 # --- Étape 1 : Construction de l'application avec Maven et Java 21 ---
-FROM maven:3.9.6-eclipse-temurin-21 AS build
+FROM maven:3.9-eclipse-temurin-21 AS build
 
-# Définir le répertoire de travail
 WORKDIR /app
 
-# Copier le fichier pom.xml et télécharger les dépendances
+# Copier le pom.xml seul d'abord : la couche des dépendances reste en cache
+# tant que le pom ne change pas (le code change bien plus souvent).
 COPY pom.xml .
-RUN mvn dependency:go-offline
+RUN --mount=type=cache,target=/root/.m2 mvn -B -q dependency:go-offline
 
-# Copier le code source
 COPY src ./src
+RUN --mount=type=cache,target=/root/.m2 mvn -B -q package -DskipTests
 
-# Compiler l'application
-RUN mvn clean package -DskipTests
+# --- Étape 2 : Image d'exécution (JRE seul, pas de JDK ni de Maven) ---
+FROM eclipse-temurin:21-jre
 
-# --- Étape 2 : Image finale légère avec Java 21 ---
-FROM eclipse-temurin:21-jdk-slim
-
-# Définir le répertoire de travail
 WORKDIR /app
 
-# Copier le JAR généré depuis l'étape de construction
-COPY --from=build /app/target/*.jar app.jar
+# Ne jamais faire tourner l'application en root dans le conteneur
+RUN groupadd --system app && useradd --system --gid app --no-create-home app
+USER app
 
-# Exposer le port de l'application
+COPY --from=build --chown=app:app /app/target/*.jar app.jar
+
 EXPOSE 8080
 
-# Définir les variables d'environnement par défaut
-ENV DB_HOST=localhost \
+# Configuration fournie au runtime (docker-compose, orchestrateur…).
+# ⚠️ Aucun mot de passe ici : une valeur dans l'image est lisible par quiconque a l'image.
+ENV DB_HOST=postgres \
     DB_PORT=5432 \
     DB_NAME=carrental \
-    DB_USER=carrental \
-    DB_PASSWORD=carrental \
-    KAFKA_BOOTSTRAP_SERVERS=localhost:9092
+    KAFKA_BOOTSTRAP_SERVERS=kafka:9092
 
-# Lancer l'application avec des arguments JVM optimisés pour Java 21
-ENTRYPOINT ["java", "-jar", "-XX:+UseZGC", "-Xms256m", "-Xmx512m", "app.jar"]"top", "-b"]
+# MaxRAMPercentage : la heap s'adapte à la limite mémoire du conteneur
+# (au lieu d'un -Xmx fixe qui ignore cette limite).
+ENTRYPOINT ["java", "-XX:+UseZGC", "-XX:MaxRAMPercentage=75", "-jar", "app.jar"]

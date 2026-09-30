@@ -1,0 +1,14 @@
+# Normalise les fins de ligne : LF dans le dépôt, conversion auto sur le poste
+* text=auto
+
+# Scripts shell : toujours LF (sinon "bad interpreter" sous Linux / dans Docker)
+mvnw text eol=lf
+*.sh text eol=lf
+
+# Scripts Windows : toujours CRLF
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# Binaires
+*.jar binary
+*.png binary
