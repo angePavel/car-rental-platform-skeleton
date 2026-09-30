@@ -20,6 +20,19 @@ public class PaymentPersistenceMapper {
                 .build();
     }
 
+    /**
+     * Recopie l'état du domaine sur une entité existante (mise à jour).
+     * id et version ne sont jamais touchés : l'id est immuable, la version est gérée par Hibernate.
+     */
+    public void updateEntity(PaymentEntity entity, Payment payment) {
+        entity.setBookingId(payment.bookingId());
+        entity.setAmount(payment.amount());
+        entity.setCurrency(payment.currency());
+        entity.setStatus(payment.status());
+        entity.setTransactionId(payment.transactionId());
+        entity.setIdempotencyKey(payment.idempotencyKey());
+    }
+
     public Payment toDomain(PaymentEntity entity) {
         if (entity == null) return null;
 

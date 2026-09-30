@@ -10,6 +10,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -42,4 +43,8 @@ public class PaymentEntity {
     @Column(unique = true)
     private String idempotencyKey;
     private String transactionId; // ID Stripe par exemple
+    // ✅ Optimistic Locking : deux mises à jour concurrentes (ex. double remboursement)
+    // → la seconde échoue au lieu d'écraser la première. Colonne déjà créée en V1.
+    @Version
+    private Long version;
 }
