@@ -25,6 +25,20 @@ public class BookingPersistenceMapper {
                 .build();
     }
 
+    /**
+     * Recopie l'état du domaine sur une entité existante (mise à jour).
+     * id et version ne sont jamais touchés : l'id est immuable, la version est gérée par Hibernate.
+     */
+    public void updateEntity(BookingEntity entity, Booking booking) {
+        entity.setVehicleId(booking.vehicleId());
+        entity.setRenterId(booking.renterId());
+        entity.setStartDate(booking.startDate());
+        entity.setEndDate(booking.endDate());
+        entity.setTotalPrice(booking.totalPrice());
+        entity.setStatus(booking.status());
+        entity.setClientRequestId(booking.clientRequestId());
+    }
+
     public Booking toDomain(BookingEntity entity) {
         if (entity == null) return null;
 

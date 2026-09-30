@@ -26,8 +26,26 @@ public class BookingPersistenceAdapter implements BookingRepositoryPort {
 
     @Override
     public Booking save(Booking booking) {
-        BookingEntity saved = jpaRepository.save(mapper.toEntity(booking));
+        BookingEntity saved = jpaRepository.save(toEntityForSave(booking));
         return mapper.toDomain(saved);
+    }
+
+    /**
+     * ⚠️ Le domaine ne porte pas la version (@Version) de l'entité.
+     * Pour une MISE À JOUR, on ne peut donc pas reconstruire une entité neuve
+     * (id renseigné + version null → Hibernate la rejette comme "detached").
+     * On recharge l'entité gérée, qui connaît sa version, et on y recopie
+     * l'état du domaine : Hibernate incrémente la version au flush.
+     */
+    private BookingEntity toEntityForSave(Booking booking) {
+        if (booking.id() == null) {
+            return mapper.toEntity(booking);   // création
+        }
+        BookingEntity existing = jpaRepository.findById(booking.id())
+                .orElseThrow(() -> new IllegalStateException(
+                        "Impossible de mettre à jour la réservation inexistante " + booking.id()));
+        mapper.updateEntity(existing, booking);
+        return existing;
     }
 
     @Override
