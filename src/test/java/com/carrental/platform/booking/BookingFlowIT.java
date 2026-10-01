@@ -92,7 +92,7 @@ class BookingFlowIT extends AbstractIntegrationTest {
     }
 
     @Test
-    @DisplayName("PATCH /confirm → CONFIRMED + paiement SUCCESS + notification de confirmation")
+    @DisplayName("PATCH /confirm → CONFIRMED + paiement SUCCESS + notifications de confirmation et de paiement")
     void should_confirm_booking_then_pay_and_notify() {
         // Given
         UUID bookingId = createBooking(UUID.randomUUID()).getBody().id();
@@ -111,15 +111,50 @@ class BookingFlowIT extends AbstractIntegrationTest {
                         "SELECT status FROM payments WHERE booking_id = ?", String.class, bookingId))
                         .containsExactly("SUCCESS"));
 
-        // … et la notification de confirmation (module notification)
+        // … puis le module notification a réagi aux DEUX événements :
+        //   BookingConfirmedEvent (booking) et PaymentSucceededEvent (payment)
         await().atMost(ASYNC_TIMEOUT).untilAsserted(() ->
                 assertThat(notificationTypesFor(renterId))
-                        .containsExactlyInAnyOrder("BOOKING_CREATED", "BOOKING_CONFIRMED"));
+                        .containsExactlyInAnyOrder("BOOKING_CREATED", "BOOKING_CONFIRMED", "PAYMENT_RECEIVED"));
 
         // Le montant payé est celui de la réservation
         BigDecimal paidAmount = jdbcTemplate.queryForObject(
                 "SELECT amount FROM payments WHERE booking_id = ?", BigDecimal.class, bookingId);
         assertThat(paidAmount).isEqualByComparingTo("100.00");
+
+        // La notification de paiement cite la transaction réellement enregistrée par payment
+        String transactionId = jdbcTemplate.queryForObject(
+                "SELECT transaction_id FROM payments WHERE booking_id = ?", String.class, bookingId);
+        String paymentMessage = jdbcTemplate.queryForObject(
+                "SELECT message FROM notifications WHERE recipient_id = ? AND type = 'PAYMENT_RECEIVED'",
+                String.class, renterId);
+        assertThat(paymentMessage).contains(transactionId).contains("100.00 EUR");
+    }
+
+    @Test
+    @DisplayName("Paiement refusé → paiement FAILED et aucune notification de paiement reçu")
+    void should_not_notify_payment_received_when_payment_fails() {
+        // Given : 2 jours à 333,33 € = 666,66 €, montant que le faux PSP refuse toujours
+        UUID expensiveVehicleId = new BookingTestData(jdbcTemplate)
+                .insertAvailableVehicle(ownerId, new BigDecimal("333.33"));
+        UUID bookingId = restTemplate.postForEntity("/api/bookings",
+                new CreateBookingRequest(expensiveVehicleId, renterId, start, end, UUID.randomUUID()),
+                BookingResponse.class).getBody().id();
+
+        // When
+        restTemplate.exchange("/api/bookings/" + bookingId + "/confirm", HttpMethod.PATCH, null, BookingResponse.class);
+
+        // Then : le paiement est bien passé en échec…
+        await().atMost(ASYNC_TIMEOUT).untilAsserted(() ->
+                assertThat(jdbcTemplate.queryForList(
+                        "SELECT status FROM payments WHERE booking_id = ?", String.class, bookingId))
+                        .containsExactly("FAILED"));
+
+        // … et pendant 2 s, aucune notification PAYMENT_RECEIVED n'apparaît.
+        // ⚠️ during() : on vérifie une ABSENCE dans la durée, pas à un instant précis,
+        //    sinon le test passerait même si la notification arrivait 100 ms plus tard.
+        await().during(Duration.ofSeconds(2)).atMost(Duration.ofSeconds(3)).untilAsserted(() ->
+                assertThat(notificationTypesFor(renterId)).doesNotContain("PAYMENT_RECEIVED"));
     }
 
     @Test
