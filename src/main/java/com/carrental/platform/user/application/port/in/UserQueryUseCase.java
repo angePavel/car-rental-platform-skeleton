@@ -42,4 +42,11 @@ public interface UserQueryUseCase {
      * Cas d'usage inter-modules utilisé par le module booking.
      */
     boolean canRent(UUID userId);
+
+    /**
+     * Vérifie qu'un utilisateur peut proposer un véhicule
+     * (KYC vérifié + rôle OWNER ou BOTH).
+     * Cas d'usage inter-modules utilisé par le module vehicle.
+     */
+    boolean canOwn(UUID userId);
 }

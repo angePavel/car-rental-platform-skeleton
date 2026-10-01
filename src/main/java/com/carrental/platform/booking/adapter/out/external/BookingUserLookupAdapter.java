@@ -26,9 +26,4 @@ public class BookingUserLookupAdapter implements UserLookupPort {
     public boolean canRent(UUID userId) {
         return userQueryUseCase.canRent(userId);
     }
-
-    @Override
-    public boolean exists(UUID userId) {
-        return userQueryUseCase.findById(userId).isPresent();
-    }
 }

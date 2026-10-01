@@ -38,13 +38,22 @@ documentation d'architecture (diagrammes) dans `target/spring-modulith-docs`.
 |----------------|-------------------------------------------------------------------|------------------------|
 | `shared`       | Noyau partagé : exceptions, pagination, gestion d'erreurs globale — module OPEN | — |
 | `user`         | Comptes, profils, KYC                                             | `shared` |
-| `vehicle`      | Annonces de véhicules, disponibilité, tarification                | `shared`, `user` |
+| `vehicle`      | Annonces de véhicules, disponibilité, tarification                | `shared`, `user::api` |
 | `booking`      | Réservations (cœur métier), publication d'événements de domaine   | `shared`, `user::api`, `vehicle::api` |
-| `payment`      | Paiement automatique à la confirmation d'une réservation          | `shared`, `user::api`, `booking::api`, `booking::events` |
-| `notification` | Notifications, réagit aux événements de `booking`                 | `shared`, `user`, `booking::events` |
+| `payment`      | Paiement automatique à la confirmation d'une réservation          | `shared`, `booking::api`, `booking::events` |
+| `notification` | Notifications, réagit aux événements de `booking`                 | `shared`, `booking::events` |
 
 `payment` et `notification` réagissent aux événements de `booking` via `@ApplicationModuleListener`
 (asynchrone, après commit, avec outbox Spring Modulith) : booking ne les appelle jamais directement.
+
+### Règles sur les dépendances (vérifiées par `ModularityTest`)
+
+- Un module ne dépend que de ce qu'il déclare dans `allowedDependencies` (son `package-info.java`).
+- Vers un autre module, on déclare une **named interface** (`"user::api"`), jamais le module entier (`"user"`).
+  Seuls les modules OPEN (`shared`) font exception.
+- Une dépendance déclarée mais plus utilisée fait échouer le build : la liste reflète toujours le code réel.
+- Le modèle `User` n'est pas exposé (il contient le hash du mot de passe) : les autres modules
+  interrogent user par des questions précises (`canRent`, `canOwn`).
 
 ## Structure type d'un module (architecture hexagonale)
 

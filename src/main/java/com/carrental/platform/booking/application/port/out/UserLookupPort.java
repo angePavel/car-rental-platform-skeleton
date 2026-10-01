@@ -15,9 +15,4 @@ public interface UserLookupPort {
      * (KYC vérifié + rôle RENTER ou BOTH).
      */
     boolean canRent(UUID userId);
-
-    /**
-     * Vérifie que l'utilisateur existe.
-     */
-    boolean exists(UUID userId);
 }

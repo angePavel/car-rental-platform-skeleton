@@ -13,30 +13,18 @@ import java.util.UUID;
 public class FakeUserLookup implements UserLookupPort {
 
     private final Set<UUID> validOwners = new HashSet<>();
-    private final Set<UUID> existingUsers = new HashSet<>();
 
     @Override
     public boolean canOwnVehicle(UUID userId) {
         return validOwners.contains(userId);
     }
 
-    @Override
-    public boolean exists(UUID userId) {
-        return existingUsers.contains(userId);
-    }
-
     // Utilitaires de test
     public void registerValidOwner(UUID userId) {
         validOwners.add(userId);
-        existingUsers.add(userId);
-    }
-
-    public void registerExistingUser(UUID userId) {
-        existingUsers.add(userId);
     }
 
     public void clear() {
         validOwners.clear();
-        existingUsers.clear();
     }
 }

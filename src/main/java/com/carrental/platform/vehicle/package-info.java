@@ -6,6 +6,6 @@
  * uniquement, jamais l'agrégat User complet).
  */
 @org.springframework.modulith.ApplicationModule(
-        allowedDependencies = {"user", "shared", "user :: api"}
+        allowedDependencies = { "shared", "user::api" }
 )
 package com.carrental.platform.vehicle;

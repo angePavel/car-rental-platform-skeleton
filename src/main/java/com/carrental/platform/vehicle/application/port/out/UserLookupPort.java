@@ -24,9 +24,4 @@ public interface UserLookupPort {
      * @return true si l'utilisateur existe et peut être propriétaire
      */
     boolean canOwnVehicle(UUID userId);
-
-    /**
-     * Vérifie que l'utilisateur existe.
-     */
-    boolean exists(UUID userId);
 }

@@ -7,6 +7,6 @@
  * événements de domaine.
  */
 @org.springframework.modulith.ApplicationModule(
-        allowedDependencies = { "shared", "user", "booking::events" }
+        allowedDependencies = { "shared", "booking::events" }
 )
 package com.carrental.platform.notification;

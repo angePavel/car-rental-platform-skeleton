@@ -81,8 +81,7 @@ class VehicleServiceCreateVehicleTest {
         @Test
         @DisplayName("Doit lever InvalidOwnerException si le owner ne peut pas posséder")
         void should_throw_when_owner_cannot_own() {
-            UUID invalidOwner = UUID.randomUUID();
-            userLookup.registerExistingUser(invalidOwner);  // existe mais ne peut pas posséder
+            UUID invalidOwner = UUID.randomUUID();   // non enregistré comme propriétaire valide
 
             CreateVehicleCommand command = new CreateVehicleCommand(
                     invalidOwner, "Peugeot", "208", 2023, "AB-123-CD",

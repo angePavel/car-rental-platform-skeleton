@@ -111,4 +111,12 @@ public class UserService implements CreateUserUseCase, UserQueryUseCase {
                 .map(User::canRent)     // ← méthode métier du domaine User
                 .orElse(false);
     }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean canOwn(UUID userId) {
+        return userRepository.findById(userId)
+                .map(User::canOwn)      // ← méthode métier du domaine User
+                .orElse(false);
+    }
 }
