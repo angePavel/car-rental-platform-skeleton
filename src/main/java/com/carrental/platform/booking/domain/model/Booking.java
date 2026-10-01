@@ -1,7 +1,6 @@
 package com.carrental.platform.booking.domain.model;
 
 import java.math.BigDecimal;
-import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
@@ -25,12 +24,10 @@ public record Booking(
     // ================================================================
 
     /**
-     * Les dates sont-elles cohérentes ?
+     * La période de la réservation (Value Object qui porte les règles sur les dates).
      */
-    public boolean hasValidDates() {
-        return startDate != null
-                && endDate != null
-                && endDate.isAfter(startDate);
+    public BookingPeriod period() {
+        return new BookingPeriod(startDate, endDate);
     }
 
     /**
@@ -46,11 +43,7 @@ public record Booking(
      * Une réservation du 14 à 10h au 16 à 14h = 3 jours.
      */
     public long getDurationInDays() {
-        if (!hasValidDates()) {
-            return 0;
-        }
-        long hours = Duration.between(startDate, endDate).toHours();
-        return (hours + 23) / 24;   // arrondi vers le haut
+        return period().billableDays();
     }
 
     /**
@@ -84,7 +77,7 @@ public record Booking(
      * Règle : [startA, endA) ∩ [startB, endB) ≠ ∅
      */
     public boolean overlapsWith(LocalDateTime otherStart, LocalDateTime otherEnd) {
-        return this.startDate.isBefore(otherEnd) && this.endDate.isAfter(otherStart);
+        return period().overlaps(new BookingPeriod(otherStart, otherEnd));
     }
 
     // ================================================================

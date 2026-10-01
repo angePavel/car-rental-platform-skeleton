@@ -9,6 +9,7 @@ import com.carrental.platform.booking.domain.event.BookingConfirmedEvent;
 import com.carrental.platform.booking.domain.event.BookingCreatedEvent;
 import com.carrental.platform.booking.domain.exception.*;
 import com.carrental.platform.booking.domain.model.Booking;
+import com.carrental.platform.booking.domain.model.BookingPeriod;
 import com.carrental.platform.booking.domain.model.BookingStatus;
 import com.carrental.platform.shared.domain.pagination.PageQuery;
 import com.carrental.platform.shared.domain.pagination.PageResult;
@@ -17,7 +18,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -68,8 +68,12 @@ public class BookingService implements CreateBookingUseCase, CancelBookingUseCas
             return existing.get();
         }
 
-        // 2. VALIDATION des dates (règles métier pures)
-        validateDates(command);
+        // 2. VALIDATION des dates : BookingPeriod refuse une période incohérente dès sa construction.
+        //    Seule reste ici la règle qui dépend de l'heure actuelle.
+        BookingPeriod period = new BookingPeriod(command.startDate(), command.endDate());
+        if (period.startsBefore(LocalDateTime.now())) {
+            throw new InvalidBookingDatesException("La date de début ne peut pas être dans le passé");
+        }
 
         // 3. VÉRIFICATION du locataire (appel inter-modules vers user)
         if (!userLookup.canRent(command.renterId())) {
@@ -95,8 +99,7 @@ public class BookingService implements CreateBookingUseCase, CancelBookingUseCas
         }
 
         // 6. CALCUL du prix total
-        long durationInDays = computeDurationInDays(command.startDate(), command.endDate());
-        BigDecimal totalPrice = dailyPrice.multiply(BigDecimal.valueOf(durationInDays));
+        BigDecimal totalPrice = dailyPrice.multiply(BigDecimal.valueOf(period.billableDays()));
 
 
         // Récupération du owner (utile pour l'event)
@@ -224,28 +227,5 @@ public class BookingService implements CreateBookingUseCase, CancelBookingUseCas
                 && existing.renterId().equals(command.renterId())
                 && existing.startDate().equals(command.startDate())
                 && existing.endDate().equals(command.endDate());
-    }
-
-    private void validateDates(CreateBookingCommand command) {
-        if (command.startDate() == null || command.endDate() == null) {
-            throw new InvalidBookingDatesException("Les dates sont obligatoires");
-        }
-        if (!command.endDate().isAfter(command.startDate())) {
-            throw new InvalidBookingDatesException(
-                    "La date de fin doit être strictement après la date de début");
-        }
-        if (command.startDate().isBefore(LocalDateTime.now())) {
-            throw new InvalidBookingDatesException(
-                    "La date de début ne peut pas être dans le passé");
-        }
-    }
-
-    /**
-     * Nombre de jours facturés (arrondi au jour supérieur).
-     * 25h → 2 jours facturés.
-     */
-    private long computeDurationInDays(LocalDateTime start, LocalDateTime end) {
-        long hours = Duration.between(start, end).toHours();
-        return (hours + 23) / 24;
     }
 }

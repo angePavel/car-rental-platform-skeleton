@@ -177,6 +177,18 @@ class BookingFlowIT extends AbstractIntegrationTest {
         assertThat(response.getBody()).contains("errors/vehicle-not-available");
     }
 
+    @Test
+    @DisplayName("Date de fin avant le début → 400 avec l'erreur sur le champ endDate")
+    void should_reject_end_before_start_with_400() {
+        CreateBookingRequest invalid = new CreateBookingRequest(
+                vehicleId, renterId, start, start.minusHours(1), UUID.randomUUID());
+
+        ResponseEntity<String> response = restTemplate.postForEntity("/api/bookings", invalid, String.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(response.getBody()).contains("\"endDate\"");
+    }
+
     // ================================================================
     // Helpers
     // ================================================================

@@ -1,11 +1,13 @@
 package com.carrental.platform.booking.adapter.in.web.dto;
 
+import com.carrental.platform.booking.adapter.in.web.validation.ValidBookingPeriod;
 import jakarta.validation.constraints.Future;
 import jakarta.validation.constraints.NotNull;
 
 import java.time.LocalDateTime;
 import java.util.UUID;
 
+@ValidBookingPeriod
 public record CreateBookingRequest(
 
         @NotNull(message = "L'ID du véhicule est obligatoire")
