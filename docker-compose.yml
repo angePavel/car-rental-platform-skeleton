@@ -69,6 +69,10 @@ services:
       DB_USER: carrental
       DB_PASSWORD: ${DB_PASSWORD:-carrental}
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      # Stripe : valeurs lues dans le fichier .env (jamais commité), voir .env.example.
+      # Absentes → l'application refuse de démarrer avec un message explicite.
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
 
 volumes:
   postgres_data:
