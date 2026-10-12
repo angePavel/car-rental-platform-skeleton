@@ -34,14 +34,17 @@ public class PaymentController {
     @GetMapping("/{id}")
     public PaymentResponse getPaymentById(@PathVariable UUID id) {
         Payment payment = paymentQueryUseCase.findById(id)
-                .orElseThrow(() -> new PaymentNotFoundException(id));
+                .orElseThrow(() -> PaymentNotFoundException.byId(id));
         return mapper.toResponse(payment);
     }
 
-    @GetMapping(params = "bookingId")
-    public PaymentResponse getPaymentByBookingId(@RequestParam UUID bookingId) {
-        Payment payment = paymentQueryUseCase.findByBookingId(bookingId)
-                .orElseThrow(() -> new PaymentNotFoundException(bookingId));
+    /**
+     * GET /api/payments?reference=xxx — le paiement d'une référence (ex. l'id d'une réservation).
+     */
+    @GetMapping(params = "reference")
+    public PaymentResponse getPaymentByReference(@RequestParam UUID reference) {
+        Payment payment = paymentQueryUseCase.findByReference(reference)
+                .orElseThrow(() -> PaymentNotFoundException.byReference(reference));
         return mapper.toResponse(payment);
     }
 

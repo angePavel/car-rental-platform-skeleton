@@ -41,6 +41,15 @@ public class BookingExceptionHandler {
         return problem;
     }
 
+    @ExceptionHandler(BookingPaymentFailedException.class)
+    public ProblemDetail handlePaymentFailed(BookingPaymentFailedException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+        problem.setTitle("Paiement non débité : réservation annulée");
+        problem.setType(URI.create("https://api.carrental.com/errors/booking-payment-failed"));
+        problem.setProperty("bookingId", ex.getBookingId());
+        return problem;
+    }
+
     @ExceptionHandler(VehicleNotAvailableException.class)
     public ProblemDetail handleVehicleNotAvailable(VehicleNotAvailableException ex) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());

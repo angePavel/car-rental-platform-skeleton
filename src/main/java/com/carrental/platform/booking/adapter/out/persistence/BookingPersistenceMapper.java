@@ -21,6 +21,8 @@ public class BookingPersistenceMapper {
                 .totalPrice(booking.totalPrice())
                 .status(booking.status())
                 .clientRequestId(booking.clientRequestId())
+                .paymentDeadline(booking.paymentDeadline())
+                .confirmationDeadline(booking.confirmationDeadline())
                 // version géré par Hibernate
                 .build();
     }
@@ -37,6 +39,8 @@ public class BookingPersistenceMapper {
         entity.setTotalPrice(booking.totalPrice());
         entity.setStatus(booking.status());
         entity.setClientRequestId(booking.clientRequestId());
+        entity.setPaymentDeadline(booking.paymentDeadline());
+        entity.setConfirmationDeadline(booking.confirmationDeadline());
     }
 
     public Booking toDomain(BookingEntity entity) {
@@ -50,7 +54,9 @@ public class BookingPersistenceMapper {
                 entity.getEndDate(),
                 entity.getTotalPrice(),
                 entity.getStatus(),
-                entity.getClientRequestId()
+                entity.getClientRequestId(),
+                entity.getPaymentDeadline(),
+                entity.getConfirmationDeadline()
         );
     }
 }

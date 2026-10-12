@@ -2,20 +2,25 @@ package com.carrental.platform.payment.adapter.out.persistence;
 
 import com.carrental.platform.payment.application.port.out.PaymentRepositoryPort;
 import com.carrental.platform.payment.domain.model.Payment;
+import com.carrental.platform.payment.domain.model.PaymentStatus;
 import com.carrental.platform.shared.adapter.out.persistence.SpringDataPages;
 import com.carrental.platform.shared.domain.pagination.PageQuery;
 import com.carrental.platform.shared.domain.pagination.PageResult;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Component;
 
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 @Component
 public class PaymentPersistenceAdapter implements PaymentRepositoryPort {
 
     /** Tri stable, obligatoire pour une pagination fiable. */
-    private static final Sort SORT = Sort.by("id");
+    private static final Sort SORT = Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by("id"));
 
     private final PaymentJpaRepository jpaRepository;
     private final PaymentPersistenceMapper mapper;
@@ -56,13 +61,18 @@ public class PaymentPersistenceAdapter implements PaymentRepositoryPort {
     }
 
     @Override
-    public Optional<Payment> findByBookingId(UUID bookingId) {
-        return jpaRepository.findByBookingId(bookingId).map(mapper::toDomain);
+    public Optional<Payment> findByReference(UUID reference) {
+        return jpaRepository.findByReferenceId(reference).map(mapper::toDomain);
     }
 
     @Override
-    public Optional<Payment> findByIdempotencyKey(String idempotencyKey) {
-        return jpaRepository.findByIdempotencyKey(idempotencyKey).map(mapper::toDomain);
+    public Optional<Payment> findByProviderSessionId(String providerSessionId) {
+        return jpaRepository.findByProviderSessionId(providerSessionId).map(mapper::toDomain);
+    }
+
+    @Override
+    public Optional<Payment> findByProviderPaymentId(String providerPaymentId) {
+        return jpaRepository.findByProviderPaymentId(providerPaymentId).map(mapper::toDomain);
     }
 
     @Override
@@ -73,9 +83,11 @@ public class PaymentPersistenceAdapter implements PaymentRepositoryPort {
     }
 
     @Override
-    public boolean deleteById(UUID id) {
-        if (!jpaRepository.existsById(id)) return false;
-        jpaRepository.deleteById(id);
-        return true;
+    public List<Payment> findStale(Set<PaymentStatus> statuses, Instant createdBefore, int limit) {
+        return jpaRepository.findByStatusInAndCreatedAtBeforeOrderByCreatedAt(
+                        statuses, createdBefore, PageRequest.of(0, limit))
+                .stream()
+                .map(mapper::toDomain)
+                .toList();
     }
 }

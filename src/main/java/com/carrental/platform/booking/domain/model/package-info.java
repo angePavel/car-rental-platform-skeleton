@@ -1,7 +1,7 @@
 /**
- * Modèle du domaine booking, exposé aux autres modules.
- * ⚠️ Le module payment utilise Booking::isPayable, Booking::totalPrice,
- * Booking::renterId. Ces méthodes font partie du contrat public.
+ * Modèle du domaine booking, INTERNE au module.
+ *
+ * ⚠️ Volontairement NON exposé (pas de @NamedInterface) : aucun autre module n'a besoin
+ * de la réservation complète. Ils écoutent booking::events, qui portent les données utiles.
  */
-@org.springframework.modulith.NamedInterface("api")
 package com.carrental.platform.booking.domain.model;

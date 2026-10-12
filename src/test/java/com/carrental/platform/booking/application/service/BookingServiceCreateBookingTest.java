@@ -1,12 +1,12 @@
 package com.carrental.platform.booking.application.service;
 
 import com.carrental.platform.booking.application.port.in.CreateBookingCommand;
-import com.carrental.platform.booking.application.service.fake.*;
+import com.carrental.platform.booking.application.port.in.CreatedBooking;
+import com.carrental.platform.booking.application.port.out.BookingPaymentPort.PaymentRequest;
 import com.carrental.platform.booking.domain.event.BookingCreatedEvent;
 import com.carrental.platform.booking.domain.exception.*;
 import com.carrental.platform.booking.domain.model.Booking;
 import com.carrental.platform.booking.domain.model.BookingStatus;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -21,65 +21,48 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @DisplayName("BookingService - CreateBookingUseCase")
 class BookingServiceCreateBookingTest {
 
-    private FakeBookingRepository bookingRepository;
-    private FakeVehicleLookup vehicleLookup;
-    private FakeEventPublisher eventPublisher;
-    private FakeUserLookup userLookup;
-    private BookingService bookingService;
-
-    private UUID validRenterId;
-    private UUID validVehicleId;
-
-    @BeforeEach
-    void setUp() {
-        bookingRepository = new FakeBookingRepository();
-        vehicleLookup = new FakeVehicleLookup();
-        userLookup = new FakeUserLookup();
-        eventPublisher = new FakeEventPublisher();
-        bookingService = new BookingService(bookingRepository, vehicleLookup, userLookup, eventPublisher);
-
-        validRenterId = UUID.randomUUID();
-        validVehicleId = UUID.randomUUID();
-        userLookup.registerRenter(validRenterId);
-        vehicleLookup.registerAvailableVehicle(validVehicleId, new BigDecimal("50.00"), UUID.randomUUID());
-    }
-
-    private CreateBookingCommand defaultCommand() {
-        return new CreateBookingCommand(
-                validVehicleId,
-                validRenterId,
-                LocalDateTime.now().plusDays(1),
-                LocalDateTime.now().plusDays(3),
-                UUID.randomUUID()
-        );
-    }
+    private final BookingTestFixture fixture = new BookingTestFixture();
+    private final BookingService bookingService = fixture.bookingService;
 
     @Nested
     @DisplayName("Création réussie")
     class SuccessfulCreation {
 
         @Test
-        @DisplayName("Doit créer une réservation en PENDING avec prix calculé")
-        void should_create_booking_in_pending() {
-            Booking created = bookingService.createBooking(defaultCommand());
+        @DisplayName("Doit créer une réservation en attente de paiement, avec prix calculé")
+        void should_create_booking_awaiting_payment() {
+            Booking created = fixture.create().booking();
 
             assertThat(created.id()).isNotNull();
-            assertThat(created.status()).isEqualTo(BookingStatus.PENDING);
+            assertThat(created.status()).isEqualTo(BookingStatus.AWAITING_PAYMENT);
             assertThat(created.totalPrice()).isEqualByComparingTo(new BigDecimal("100.00")); // 50 × 2 jours
         }
 
         @Test
         @DisplayName("Doit calculer correctement le prix pour 3 jours")
         void should_compute_price_for_3_days() {
+            LocalDateTime start = fixture.now().plusDays(1);
             CreateBookingCommand command = new CreateBookingCommand(
-                    validVehicleId, validRenterId,
-                    LocalDateTime.now().plusDays(1),
-                    LocalDateTime.now().plusDays(4),   // 3 jours
-                    UUID.randomUUID()
-            );
+                    fixture.vehicleId, fixture.renterId, start, start.plusDays(3), UUID.randomUUID());
 
-            Booking created = bookingService.createBooking(command);
-            assertThat(created.totalPrice()).isEqualByComparingTo(new BigDecimal("150.00"));
+            assertThat(bookingService.createBooking(command).booking().totalPrice())
+                    .isEqualByComparingTo(new BigDecimal("150.00"));
+        }
+
+        @Test
+        @DisplayName("Doit ouvrir le paiement du montant total, à régler dans l'heure")
+        void should_request_payment_with_deadline() {
+            CreatedBooking created = fixture.create();
+
+            PaymentRequest request = fixture.payment.requests().getFirst();
+            assertThat(request.bookingId()).isEqualTo(created.booking().id());
+            assertThat(request.renterId()).isEqualTo(fixture.renterId);
+            assertThat(request.amount()).isEqualByComparingTo("100.00");
+            assertThat(request.deadline()).isEqualTo(fixture.clock.instant().plus(BookingTestFixture.PAYMENT_WINDOW));
+
+            assertThat(created.paymentUrl()).isNotNull();
+            assertThat(created.paymentDeadline()).isEqualTo(request.deadline());
+            assertThat(created.booking().paymentDeadline()).isEqualTo(request.deadline());
         }
     }
 
@@ -90,15 +73,13 @@ class BookingServiceCreateBookingTest {
         @Test
         @DisplayName("Doit publier BookingCreatedEvent avec les bons champs")
         void should_publish_booking_created_event() {
-            CreateBookingCommand command = defaultCommand();
-            Booking created = bookingService.createBooking(command);
+            Booking created = fixture.create().booking();
 
-            assertThat(eventPublisher.hasPublishedEventOfType(BookingCreatedEvent.class)).isTrue();
-
-            BookingCreatedEvent event = eventPublisher.getLastEventOfType(BookingCreatedEvent.class);
+            BookingCreatedEvent event = fixture.events.getLastEventOfType(BookingCreatedEvent.class);
             assertThat(event.bookingId()).isEqualTo(created.id());
-            assertThat(event.vehicleId()).isEqualTo(validVehicleId);
-            assertThat(event.renterId()).isEqualTo(validRenterId);
+            assertThat(event.vehicleId()).isEqualTo(fixture.vehicleId);
+            assertThat(event.renterId()).isEqualTo(fixture.renterId);
+            assertThat(event.vehicleOwnerId()).isEqualTo(fixture.ownerId);
             assertThat(event.totalPrice()).isEqualByComparingTo(created.totalPrice());
         }
     }
@@ -108,21 +89,32 @@ class BookingServiceCreateBookingTest {
     class Idempotency {
 
         @Test
-        @DisplayName("Doit retourner la même réservation pour un clientRequestId identique")
+        @DisplayName("Doit retourner la même réservation et le même lien de paiement pour un clientRequestId identique")
         void should_return_same_booking_for_duplicate_request() {
-            CreateBookingCommand command = defaultCommand();
+            CreateBookingCommand command = fixture.command();
 
-            Booking first = bookingService.createBooking(command);
-            Booking second = bookingService.createBooking(command);
+            CreatedBooking first = bookingService.createBooking(command);
+            CreatedBooking second = bookingService.createBooking(command);
 
-            assertThat(second.id()).isEqualTo(first.id());
-            assertThat(bookingRepository.findAll()).hasSize(1);
+            assertThat(second.booking().id()).isEqualTo(first.booking().id());
+            assertThat(second.paymentUrl()).isEqualTo(first.paymentUrl());
+            assertThat(fixture.repository.findAll()).hasSize(1);
+        }
+
+        @Test
+        @DisplayName("Requête rejouée après paiement : plus de lien de paiement")
+        void should_not_return_payment_link_once_paid() {
+            CreateBookingCommand command = fixture.command();
+            UUID id = bookingService.createBooking(command).booking().id();
+            fixture.lifecycle.onPaymentAuthorized(id);
+
+            assertThat(bookingService.createBooking(command).paymentUrl()).isNull();
         }
 
         @Test
         @DisplayName("Doit rejeter un clientRequestId réutilisé pour d'autres dates")
         void should_reject_reused_client_request_id_with_different_payload() {
-            CreateBookingCommand first = defaultCommand();
+            CreateBookingCommand first = fixture.command();
             bookingService.createBooking(first);
 
             CreateBookingCommand other = new CreateBookingCommand(
@@ -133,7 +125,7 @@ class BookingServiceCreateBookingTest {
 
             assertThatThrownBy(() -> bookingService.createBooking(other))
                     .isInstanceOf(IdempotencyKeyReusedException.class);
-            assertThat(bookingRepository.findAll()).hasSize(1);
+            assertThat(fixture.repository.findAll()).hasSize(1);
         }
     }
 
@@ -144,12 +136,9 @@ class BookingServiceCreateBookingTest {
         @Test
         @DisplayName("Doit rejeter si fin <= début")
         void should_reject_if_end_before_start() {
-            LocalDateTime start = LocalDateTime.now().plusDays(2);
+            LocalDateTime start = fixture.now().plusDays(2);
             CreateBookingCommand command = new CreateBookingCommand(
-                    validVehicleId, validRenterId,
-                    start, start.minusHours(1),
-                    UUID.randomUUID()
-            );
+                    fixture.vehicleId, fixture.renterId, start, start.minusHours(1), UUID.randomUUID());
 
             assertThatThrownBy(() -> bookingService.createBooking(command))
                     .isInstanceOf(InvalidBookingDatesException.class);
@@ -159,14 +148,12 @@ class BookingServiceCreateBookingTest {
         @DisplayName("Doit rejeter si la date de début est dans le passé")
         void should_reject_if_start_in_past() {
             CreateBookingCommand command = new CreateBookingCommand(
-                    validVehicleId, validRenterId,
-                    LocalDateTime.now().minusHours(1),
-                    LocalDateTime.now().plusDays(2),
-                    UUID.randomUUID()
-            );
+                    fixture.vehicleId, fixture.renterId,
+                    fixture.now().minusHours(1), fixture.now().plusDays(2), UUID.randomUUID());
 
             assertThatThrownBy(() -> bookingService.createBooking(command))
                     .isInstanceOf(InvalidBookingDatesException.class);
+            assertThat(fixture.payment.requests()).isEmpty();
         }
     }
 
@@ -177,12 +164,9 @@ class BookingServiceCreateBookingTest {
         @Test
         @DisplayName("Doit lever RenterCannotRentException")
         void should_throw_when_renter_cannot_rent() {
-            UUID invalidRenter = UUID.randomUUID();
+            LocalDateTime start = fixture.now().plusDays(1);
             CreateBookingCommand command = new CreateBookingCommand(
-                    validVehicleId, invalidRenter,
-                    LocalDateTime.now().plusDays(1), LocalDateTime.now().plusDays(3),
-                    UUID.randomUUID()
-            );
+                    fixture.vehicleId, UUID.randomUUID(), start, start.plusDays(2), UUID.randomUUID());
 
             assertThatThrownBy(() -> bookingService.createBooking(command))
                     .isInstanceOf(RenterCannotRentException.class);
@@ -197,13 +181,10 @@ class BookingServiceCreateBookingTest {
         @DisplayName("Doit lever VehicleNotAvailableException si le véhicule n'est pas disponible")
         void should_throw_when_vehicle_unavailable() {
             UUID unavailableVehicle = UUID.randomUUID();
-            vehicleLookup.registerUnavailableVehicle(unavailableVehicle, new BigDecimal("50.00"), UUID.randomUUID());
-
+            fixture.vehicleLookup.registerUnavailableVehicle(unavailableVehicle, new BigDecimal("50.00"), UUID.randomUUID());
+            LocalDateTime start = fixture.now().plusDays(1);
             CreateBookingCommand command = new CreateBookingCommand(
-                    unavailableVehicle, validRenterId,
-                    LocalDateTime.now().plusDays(1), LocalDateTime.now().plusDays(3),
-                    UUID.randomUUID()
-            );
+                    unavailableVehicle, fixture.renterId, start, start.plusDays(2), UUID.randomUUID());
 
             assertThatThrownBy(() -> bookingService.createBooking(command))
                     .isInstanceOf(VehicleNotAvailableException.class);
@@ -215,21 +196,14 @@ class BookingServiceCreateBookingTest {
     class Overlap {
 
         @Test
-        @DisplayName("Doit rejeter une réservation qui chevauche une existante")
+        @DisplayName("Doit rejeter une réservation qui chevauche une réservation en attente de paiement")
         void should_reject_overlapping_booking() {
-            // Première réservation : J+1 → J+3
+            LocalDateTime start = fixture.now().plusDays(1);
             bookingService.createBooking(new CreateBookingCommand(
-                    validVehicleId, validRenterId,
-                    LocalDateTime.now().plusDays(1), LocalDateTime.now().plusDays(3),
-                    UUID.randomUUID()
-            ));
+                    fixture.vehicleId, fixture.renterId, start, start.plusDays(2), UUID.randomUUID()));
 
-            // Deuxième réservation qui chevauche : J+2 → J+4
             CreateBookingCommand overlapping = new CreateBookingCommand(
-                    validVehicleId, validRenterId,
-                    LocalDateTime.now().plusDays(2), LocalDateTime.now().plusDays(4),
-                    UUID.randomUUID()
-            );
+                    fixture.vehicleId, fixture.renterId, start.plusDays(1), start.plusDays(3), UUID.randomUUID());
 
             assertThatThrownBy(() -> bookingService.createBooking(overlapping))
                     .isInstanceOf(VehicleNotAvailableException.class);
@@ -238,22 +212,15 @@ class BookingServiceCreateBookingTest {
         @Test
         @DisplayName("Doit accepter une réservation back-to-back")
         void should_accept_back_to_back_booking() {
-            // Première : J+1 à J+3 10h
-            LocalDateTime end1 = LocalDateTime.now().plusDays(3).withHour(10).withMinute(0);
+            LocalDateTime start = fixture.now().plusDays(1);
+            LocalDateTime end = start.plusDays(2);
             bookingService.createBooking(new CreateBookingCommand(
-                    validVehicleId, validRenterId,
-                    LocalDateTime.now().plusDays(1), end1,
-                    UUID.randomUUID()
-            ));
+                    fixture.vehicleId, fixture.renterId, start, end, UUID.randomUUID()));
 
-            // Deuxième commence exactement quand la première finit
             CreateBookingCommand backToBack = new CreateBookingCommand(
-                    validVehicleId, validRenterId,
-                    end1, end1.plusDays(2),
-                    UUID.randomUUID()
-            );
+                    fixture.vehicleId, fixture.renterId, end, end.plusDays(2), UUID.randomUUID());
 
-            assertThat(bookingService.createBooking(backToBack)).isNotNull();
+            assertThat(bookingService.createBooking(backToBack).booking()).isNotNull();
         }
     }
 }

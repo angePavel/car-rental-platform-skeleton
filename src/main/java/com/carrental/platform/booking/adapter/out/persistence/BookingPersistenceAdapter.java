@@ -12,6 +12,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Component;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -119,6 +120,11 @@ public class BookingPersistenceAdapter implements BookingRepositoryPort {
                                             LocalDateTime startDate,
                                             LocalDateTime endDate) {
         return jpaRepository.existsOverlappingBooking(vehicleId, startDate, endDate);
+    }
+
+    @Override
+    public List<UUID> findIdsAwaitingConfirmationBefore(Instant now) {
+        return jpaRepository.findIdsAwaitingConfirmationBefore(now);
     }
 
     @Override

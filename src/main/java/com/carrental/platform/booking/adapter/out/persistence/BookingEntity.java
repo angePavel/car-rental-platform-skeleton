@@ -18,6 +18,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
@@ -39,10 +40,13 @@ public class BookingEntity {
     private LocalDateTime startDate;
     private LocalDateTime endDate;
     private BigDecimal totalPrice;
-    @Enumerated(EnumType.STRING) private BookingStatus status; // PENDING, CONFIRMED, CANCELLED, COMPLETED
+    @Enumerated(EnumType.STRING) private BookingStatus status; // AWAITING_PAYMENT, PENDING, CONFIRMED, CANCELLED…
     // ✅ AJOUT : Idempotence - évite les doubles clics
     @Column(unique = true, nullable = false)
     private UUID clientRequestId;
+    // Échéances (instants absolus, indépendants du fuseau) : paiement du locataire, confirmation du propriétaire
+    private Instant paymentDeadline;
+    private Instant confirmationDeadline;
     @Version
     private Long version;
 }

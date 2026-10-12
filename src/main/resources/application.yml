@@ -50,3 +50,30 @@ logging:
   level:
     com.carrental.platform: DEBUG
     org.springframework.modulith: INFO
+
+# --- Paiement (module payment) ---
+payment:
+  provider: stripe            # les tests d'intégration utilisent "fake" (aucun appel à Stripe)
+  stripe:
+    # ⚠️ Secrets : UNIQUEMENT via variables d'environnement (fichier .env, jamais commité).
+    # Vides par défaut → l'application refuse de démarrer avec un message explicite.
+    secret-key: ${STRIPE_SECRET_KEY:}
+    webhook-secret: ${STRIPE_WEBHOOK_SECRET:}
+    webhook-tolerance: PT5M   # âge max d'un webhook (anti-rejeu)
+    success-url: ${PAYMENT_SUCCESS_URL:http://localhost:8080/payment-success.html}
+    cancel-url: ${PAYMENT_CANCEL_URL:http://localhost:8080/payment-cancelled.html}
+  reconciliation:
+    interval: PT5M            # fréquence du rattrapage des webhooks perdus
+    stale-after: PT10M        # un paiement encore en attente après ce délai est revérifié chez Stripe
+    batch-size: 50
+
+# --- Réservations (module booking) ---
+booking:
+  payment-window: PT1H                # temps laissé au locataire pour payer (Stripe : 30 min à 24 h)
+  owner-confirmation-window: PT48H    # temps laissé au propriétaire pour confirmer (< 7 jours : durée de vie d'une empreinte)
+  deadline-check-interval: PT1M
+
+# --- Tâches planifiées (échéances, réconciliation) ---
+app:
+  scheduling:
+    enabled: true

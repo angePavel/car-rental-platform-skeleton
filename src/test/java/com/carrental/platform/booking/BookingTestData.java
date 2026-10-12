@@ -9,10 +9,8 @@ import java.util.UUID;
 /**
  * Insère en base les données dont une réservation a besoin (users, vehicles, bookings).
  * Public : réutilisé par les tests d'intégration du module payment.
- *
  * ⚠️ bookings a des clés étrangères vers users et vehicles :
  * le véhicule et le locataire doivent exister avant toute réservation.
- *
  * Insertion SQL directe : les tests du module booking ne dépendent
  * pas des repositories des modules user et vehicle.
  * Username, email et plaque sont dérivés d'un UUID pour rester uniques

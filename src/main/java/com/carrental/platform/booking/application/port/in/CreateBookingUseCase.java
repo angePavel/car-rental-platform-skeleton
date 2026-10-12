@@ -1,15 +1,12 @@
 package com.carrental.platform.booking.application.port.in;
 
-import com.carrental.platform.booking.domain.model.Booking;
-
-/**
- * Cas d'utilisation : créer une réservation.
- */
 public interface CreateBookingUseCase {
 
     /**
+     * Crée une réservation en attente de paiement et ouvre la page de paiement (empreinte).
+     *
      * @throws com.carrental.platform.booking.domain.exception.InvalidBookingDatesException
-     *         dates invalides (fin < début, dans le passé...)
+     *         dates incohérentes ou dans le passé
      * @throws com.carrental.platform.booking.domain.exception.RenterCannotRentException
      *         le locataire ne peut pas réserver (KYC, rôle)
      * @throws com.carrental.platform.booking.domain.exception.VehicleNotAvailableException
@@ -19,5 +16,5 @@ public interface CreateBookingUseCase {
      * @throws com.carrental.platform.booking.domain.exception.IdempotencyKeyReusedException
      *         clientRequestId déjà utilisé pour une réservation différente
      */
-    Booking createBooking(CreateBookingCommand command);
+    CreatedBooking createBooking(CreateBookingCommand command);
 }

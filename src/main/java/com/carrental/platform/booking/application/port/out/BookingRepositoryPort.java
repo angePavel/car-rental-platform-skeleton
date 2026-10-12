@@ -4,6 +4,7 @@ import com.carrental.platform.booking.domain.model.Booking;
 import com.carrental.platform.shared.domain.pagination.PageQuery;
 import com.carrental.platform.shared.domain.pagination.PageResult;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -39,4 +40,7 @@ public interface BookingRepositoryPort {
                                      LocalDateTime endDate);
 
     boolean deleteById(UUID id);
+
+    /** Réservations en attente du propriétaire dont l'échéance de confirmation est passée. */
+    List<UUID> findIdsAwaitingConfirmationBefore(Instant now);
 }

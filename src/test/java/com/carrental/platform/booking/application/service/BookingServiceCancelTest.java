@@ -1,92 +1,100 @@
 package com.carrental.platform.booking.application.service;
 
-import com.carrental.platform.booking.application.port.in.CreateBookingCommand;
-import com.carrental.platform.booking.application.service.fake.*;
+import com.carrental.platform.booking.domain.event.BookingCancellationReason;
 import com.carrental.platform.booking.domain.event.BookingCancelledEvent;
 import com.carrental.platform.booking.domain.exception.BookingNotFoundException;
 import com.carrental.platform.booking.domain.exception.InvalidBookingStateException;
 import com.carrental.platform.booking.domain.model.Booking;
 import com.carrental.platform.booking.domain.model.BookingStatus;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import java.math.BigDecimal;
-import java.time.LocalDateTime;
+import java.time.Duration;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-@DisplayName("BookingService - CancelBookingUseCase")
+@DisplayName("BookingLifecycleService - CancelBookingUseCase")
 class BookingServiceCancelTest {
 
-    private FakeBookingRepository bookingRepository;
-    private FakeEventPublisher eventPublisher;
-    private BookingService bookingService;
-    private UUID validRenterId;
-    private UUID validVehicleId;
+    private final BookingTestFixture fixture = new BookingTestFixture();
+    private final BookingLifecycleService bookingService = fixture.lifecycle;
 
-    @BeforeEach
-    void setUp() {
-        bookingRepository = new FakeBookingRepository();
-        FakeVehicleLookup vehicleLookup = new FakeVehicleLookup();
-        FakeUserLookup userLookup = new FakeUserLookup();
-        eventPublisher = new FakeEventPublisher();
-        bookingService = new BookingService(bookingRepository, vehicleLookup, userLookup, eventPublisher);
+    @Test
+    @DisplayName("En attente de paiement : annulée, page de paiement fermée")
+    void should_cancel_booking_awaiting_payment() {
+        UUID id = fixture.create().booking().id();
 
-        validRenterId = UUID.randomUUID();
-        validVehicleId = UUID.randomUUID();
-        userLookup.registerRenter(validRenterId);
-        vehicleLookup.registerAvailableVehicle(validVehicleId, new BigDecimal("50.00"), UUID.randomUUID());
+        Booking cancelled = bookingService.cancelBooking(id);
+
+        assertThat(cancelled.status()).isEqualTo(BookingStatus.CANCELLED);
+        assertThat(fixture.payment.cancellations()).containsExactly(id);
+        assertThat(fixture.payment.refunds()).isEmpty();
     }
 
     @Test
-    @DisplayName("Doit annuler une réservation PENDING dans le futur")
-    void should_cancel_future_pending_booking() {
-        Booking created = bookingService.createBooking(new CreateBookingCommand(
-                validVehicleId, validRenterId,
-                LocalDateTime.now().plusDays(1), LocalDateTime.now().plusDays(3),
-                UUID.randomUUID()
-        ));
+    @DisplayName("Fonds bloqués : annulée, empreinte libérée, propriétaire prévenu")
+    void should_cancel_booking_awaiting_owner() {
+        Booking pending = fixture.awaitingOwner();
 
-        Booking cancelled = bookingService.cancelBooking(created.id());
+        bookingService.cancelBooking(pending.id());
 
-        assertThat(cancelled.status()).isEqualTo(BookingStatus.CANCELLED);
+        assertThat(fixture.payment.cancellations()).containsExactly(pending.id());
+        BookingCancelledEvent event = fixture.events.getLastEventOfType(BookingCancelledEvent.class);
+        assertThat(event.reason()).isEqualTo(BookingCancellationReason.CANCELLED_BY_USER);
+        assertThat(event.wasSubmittedToOwner()).isTrue();
+        assertThat(event.ownerId()).isEqualTo(fixture.ownerId);
     }
+
+    @Test
+    @DisplayName("Déjà débitée : annulée et remboursée intégralement")
+    void should_refund_confirmed_booking() {
+        Booking confirmed = fixture.confirmed();
+
+        bookingService.cancelBooking(confirmed.id());
+
+        assertThat(fixture.payment.refunds()).containsOnlyKeys(confirmed.id());
+        assertThat(fixture.payment.refunds().get(confirmed.id())).isEqualByComparingTo("100.00");
+        assertThat(fixture.payment.cancellations()).isEmpty();
+    }
+
     @Test
     @DisplayName("Doit publier BookingCancelledEvent")
     void should_publish_cancelled_event() {
-        Booking created = bookingService.createBooking(new CreateBookingCommand(
-                validVehicleId, validRenterId,
-                LocalDateTime.now().plusDays(1), LocalDateTime.now().plusDays(3),
-                UUID.randomUUID()
-        ));
-        eventPublisher.clear();   // on efface l'event de création
+        UUID id = fixture.create().booking().id();
+        fixture.events.clear();   // on efface l'event de création
 
-        bookingService.cancelBooking(created.id());
+        bookingService.cancelBooking(id);
 
-        assertThat(eventPublisher.hasPublishedEventOfType(BookingCancelledEvent.class)).isTrue();
+        assertThat(fixture.events.hasPublishedEventOfType(BookingCancelledEvent.class)).isTrue();
+    }
+
+    @Test
+    @DisplayName("Doit refuser d'annuler une réservation déjà commencée")
+    void should_reject_cancelling_started_booking() {
+        Booking confirmed = fixture.confirmed();
+        fixture.clock.advance(Duration.ofDays(6));   // la location a commencé
+
+        assertThatThrownBy(() -> bookingService.cancelBooking(confirmed.id()))
+                .isInstanceOf(InvalidBookingStateException.class);
     }
 
     @Test
     @DisplayName("Doit lever BookingNotFoundException pour un ID inconnu")
     void should_throw_for_unknown_booking() {
-        assertThatThrownBy(() -> bookingService.cancelBooking(UUID.randomUUID()))
+        UUID bookingId = UUID.randomUUID();
+        assertThatThrownBy(() -> bookingService.cancelBooking(bookingId))
                 .isInstanceOf(BookingNotFoundException.class);
     }
 
     @Test
     @DisplayName("Doit refuser d'annuler une réservation déjà annulée")
     void should_reject_cancelling_cancelled_booking() {
-        Booking created = bookingService.createBooking(new CreateBookingCommand(
-                validVehicleId, validRenterId,
-                LocalDateTime.now().plusDays(1), LocalDateTime.now().plusDays(3),
-                UUID.randomUUID()
-        ));
-        bookingService.cancelBooking(created.id());
+        UUID id = fixture.create().booking().id();
+        bookingService.cancelBooking(id);
 
-        var bookingId = created.id();
+        var bookingId = id;
 
         assertThatThrownBy(() -> bookingService.cancelBooking(bookingId))
                 .isInstanceOf(InvalidBookingStateException.class);

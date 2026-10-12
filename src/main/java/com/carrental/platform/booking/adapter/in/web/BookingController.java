@@ -7,6 +7,7 @@ import com.carrental.platform.booking.application.port.in.CancelBookingUseCase;
 import com.carrental.platform.booking.application.port.in.ConfirmBookingUseCase;
 import com.carrental.platform.booking.application.port.in.CreateBookingCommand;
 import com.carrental.platform.booking.application.port.in.CreateBookingUseCase;
+import com.carrental.platform.booking.application.port.in.CreatedBooking;
 import com.carrental.platform.booking.domain.exception.BookingNotFoundException;
 import com.carrental.platform.booking.domain.model.Booking;
 import com.carrental.platform.shared.adapter.in.web.PageResponse;
@@ -44,11 +45,13 @@ public class BookingController {
 
     /**
      * POST /api/bookings
+     * Crée la réservation (créneau tenu) et renvoie dans paymentUrl la page où le locataire
+     * doit payer avant paymentDeadline. Les fonds seront bloqués, débités à la confirmation.
      */
     @PostMapping
     public ResponseEntity<BookingResponse> createBooking(@Valid @RequestBody CreateBookingRequest request) {
         CreateBookingCommand command = mapper.toCommand(request);
-        Booking created = createBookingUseCase.createBooking(command);
+        CreatedBooking created = createBookingUseCase.createBooking(command);
         BookingResponse response = mapper.toResponse(created);
 
         URI location = URI.create("/api/bookings/" + response.id());

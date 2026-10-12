@@ -2,6 +2,7 @@ package com.carrental.platform;
 
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -23,8 +24,17 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
  * - un contexte Spring complet (partagé entre les classes grâce au cache)
  * - tous les beans injectables
  */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@SpringBootTest(
+        webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = {
+                // Faux prestataire de paiement (FakePaymentProviderConfiguration) : aucun appel à Stripe
+                "payment.provider=fake",
+                "payment.stripe.webhook-secret=" + StripeWebhookTestClient.WEBHOOK_SECRET,
+                // Les tâches planifiées sont déclenchées par les tests eux-mêmes, au moment voulu
+                "app.scheduling.enabled=false"
+        })
 @AutoConfigureTestRestTemplate
+@Import(FakePaymentProviderConfiguration.class)
 public abstract class AbstractIntegrationTest {
 
     static final PostgreSQLContainer POSTGRES =
